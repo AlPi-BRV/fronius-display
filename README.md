@@ -63,7 +63,7 @@ des Wechselrichters eintragen, *Speichern*.
   um den Wechselrichter; Pfeile (oder auf Wunsch laufende Punkte) zeigen die Flussrichtung
 - **Antippen öffnet Details:**
   - PV – Aufteilung je Wechselrichter (z. B. GEN24 + zusätzlicher Wechselrichter
-    über Fronius Smart Meter oder zweiter Fronius per IP)
+    über Fronius Smart Meter oder weitere Fronius per IP)
   - Netz – Phasen L1–L3 mit Spannung, Strom, Leistung, Frequenz
   - Batterie – Ladestand, Lade-/Entladeleistung, noch entnehmbare Energie, „leer in ca. …“ /
     „voll in ca. …“. Beim GEN24 werden Entladegrenze (min_soc) und Zustand der Batterie (SOH)
@@ -73,9 +73,10 @@ des Wechselrichters eintragen, *Speichern*.
   Autarkie, Eigenverbrauch – aus den Zählerständen von Wechselrichter und Smart Meter
   selbst berechnet (der GEN24 liefert keine Tageswerte). Stimmen auch, wenn das Display
   zwischendurch aus war
-- **Zweiter Fronius-Wechselrichter (optional):** Hat die Anlage zwei Fronius-Wechselrichter
-  (z. B. zwei GEN24, einer mit Batterie und Smart Meter, einer ohne), kann im Reiter Fronius
-  die IP des zweiten eingetragen werden – siehe [Zwei Fronius-Wechselrichter](#zwei-fronius-wechselrichter)
+- **Weitere Fronius-Wechselrichter (optional, bis zu 4):** Hat die Anlage mehrere Fronius-Wechselrichter
+  (z. B. GEN24 mit Batterie und Smart Meter, dazu weitere GEN24 oder Symo mit eigenem Datamanager),
+  können im Reiter Fronius bis zu 4 weitere per IP eingetragen werden – insgesamt also 5.
+  Mehr wird es nicht geben – siehe [Mehrere Fronius-Wechselrichter](#mehrere-fronius-wechselrichter)
 - **Ausrichtung wählbar:** USB-Anschluss links oder rechts (Drehung um 180°) –
   wirkt sofort, Bild und Touch drehen sich mit
 - **Einrichtung komplett am Display:** WLAN, feste IP oder DHCP, IP des Wechselrichters,
@@ -113,8 +114,8 @@ des Wechselrichters eintragen, *Speichern*.
 ### Bewusst nicht geplant
 
 Einbindung weiterer Geräte (Tasmota, Shelly, Lesekopf …), Wetter, Prognosen, Cloud-Dienste.
-Das Display spricht nur mit dem Fronius-Wechselrichter (auf Wunsch zusätzlich mit einem zweiten
-Fronius) – dafür ohne Server und ohne Internet für den Betrieb. Das hilft gerade beim
+Das Display spricht nur mit dem Fronius-Wechselrichter (auf Wunsch zusätzlich mit bis zu 4 weiteren
+Fronius per IP – mehr nicht, eine ruhige Anzeige geht vor) – dafür ohne Server und ohne Internet für den Betrieb. Das hilft gerade beim
 Stromausfall: Cloud und App sind dann oft weg, das Display zeigt weiter alles an.
 
 ## Wie die Tageswerte entstehen
@@ -127,7 +128,7 @@ Der GEN24 liefert keine Tageswerte (`E_Day` ist leer). Das Display rechnet selbs
 | Weitere Wechselrichter (z. B. Hoymiles) | Zählerstand ihres Smart Meters | genau |
 | Verbrauch, Autarkie | Zähler: Wechselrichter + weitere WR + Bezug − Einspeisung | genau |
 | PV des Fronius (alle Strings), Batterie geladen/entladen | Zähler des Wechselrichters (GEN24, `/components/readable`) | genau |
-| Zweiter Fronius-Wechselrichter (IP eingetragen) | sein Zähler `E_Total` | genau |
+| Weitere Fronius-Wechselrichter (IP eingetragen) | ihr Zähler `E_Total` | genau |
 | PV, falls die Zähler fehlen | Tageswert `E_Day` (SnapINverter), sonst Leistung × Zeit, solange das Display läuft | Näherung |
 | Netzladung der Batterie (nur bei „Netzladung: Ja“) | Leistung × Zeit, solange das Display läuft | Näherung |
 
@@ -136,27 +137,38 @@ Stromausfall, Neustart und Updates. Die zählerbasierten Werte stimmen auch, wen
 Display zwischendurch aus war; bei den Näherungswerten fehlt die Zeit ohne Strom.
 Startet das Display mitten am Tag zum ersten Mal, zeigt „Heute“ die Werte *seit* dieser Uhrzeit.
 
-## Zwei Fronius-Wechselrichter
+## Mehrere Fronius-Wechselrichter
 
-Der Fronius mit Smart Meter (und Batterie) kennt einen zweiten Fronius-Wechselrichter nicht.
-Dessen Erzeugung erscheint dort nur als „weniger Netzbezug“ – der Hausverbrauch ist zu klein,
+Der Fronius mit Smart Meter (und Batterie) kennt weitere Fronius-Wechselrichter nicht.
+Deren Erzeugung erscheint dort nur als „weniger Netzbezug“ – der Hausverbrauch ist zu klein,
 tagsüber zeigt der Wechselrichter ihn sogar als *Erzeugung* an.
 
-**Empfohlen: zweiter Smart Meter.** Ein Fronius Smart Meter am Ausgang des zweiten
-Wechselrichters, beim ersten als *Erzeuger* (Kategorie Wechselrichter) eingerichtet – genau wie
+**Empfohlen: Smart Meter am weiteren Wechselrichter.** Ein Fronius Smart Meter am Ausgang des
+weiteren Wechselrichters, beim ersten als *Erzeuger* (Kategorie Wechselrichter) eingerichtet – genau wie
 bei einem Fremd-Wechselrichter (z. B. Hoymiles). Dann rechnet schon der Wechselrichter selbst
 richtig, auch in der Fronius-App, und das Display braucht nichts weiter. Kosten etwa 200 €
-(Smart Meter TS) bzw. 300 € (Smart Meter IP), plus Einbau.
+(Smart Meter TS) bzw. 300 € (Smart Meter IP), plus Einbau. Für größere Anlagen ist das der Weg.
 
-**Ohne zweiten Smart Meter:** Im Reiter **Fronius** unter *IP 2. WR (optional)* die IP des
-zweiten Wechselrichters eintragen (Solar API auch dort einschalten). Das Display fragt ihn
-zusätzlich ab, zählt seine Leistung zur PV-Erzeugung, rechnet den Hausverbrauch richtig und
-nimmt seinen Zählerstand für die Tageswerte. *Verbindung testen* prüft beide.
+**Ohne Smart Meter: bis zu 4 weitere per IP.** Im Reiter **Fronius** den Haken bei
+*Weitere WR* setzen und auf der Seite *Weitere Wechselrichter* bis zu 4 IPs eintragen
+(Solar API auch dort einschalten). Das Display fragt sie zusätzlich ab, zählt ihre Leistung zur
+PV-Erzeugung, rechnet den Hausverbrauch richtig und nimmt ihre Zählerstände für die Tageswerte.
+*Verbindung testen* zeigt je IP, ob sie antwortet, ob es ein GEN24 oder ein Datamanager ist,
+wie viele Wechselrichter dahinter hängen und die aktuelle Leistung. Die PV-Seite zeigt jeden
+Wechselrichter einzeln.
 
-- Nur eintragen, wenn der zweite **nicht** schon über einen Smart Meter beim ersten erscheint –
-  sonst zählt er doppelt.
-- Gedacht für einen zweiten Wechselrichter **ohne Batterie**; Batterie und Netz kommen vom ersten.
-- Antwortet der zweite nicht, zeigt das Display „--“ für ihn und fragt jede Minute neu.
+- **Jeder Erzeuger genau einmal** – entweder per Smart Meter **oder** per IP, nie beides,
+  sonst zählt er doppelt. Wird der Hausverbrauch rechnerisch mehrere Minuten negativ, erscheint
+  oben „Erzeuger doppelt erfasst? Einstellungen prüfen“.
+- Ein Datamanager (SnapINverter, z. B. Symo) mit mehreren Wechselrichtern im Solar Net ist
+  **eine** IP – das Display zählt alle Wechselrichter dahinter zusammen.
+- Gedacht für weitere Wechselrichter **ohne Batterie**; Batterie und Netz kommen vom ersten.
+- Bis zu 4 weitere, **mehr wird es nicht geben** – jede weitere Abfrage belastet Netzwerk und
+  Anzeige. Die weiteren Wechselrichter werden reihum abgefragt (pro Abfrage einer), damit das
+  Display ruhig bleibt.
+- Antwortet einer nicht, zeigt das Display „--“ für ihn und fragt ihn jede Minute neu.
+- Wer bis 0.1.15 eine *IP 2. WR* eingetragen hatte: sie steht nach dem Update automatisch auf
+  dem ersten Platz, der Haken ist gesetzt.
 
 ## Voraussetzungen am Wechselrichter
 
@@ -178,7 +190,7 @@ Erscheint dort JSON, ist alles bereit.
 
 | Reiter | Inhalt |
 |---|---|
-| Fronius | IP des Wechselrichters, IP eines zweiten Fronius (optional), PV-Leistung (kWp), Batterie (kWh), *Verbindung testen* |
+| Fronius | IP des Wechselrichters, *Weitere WR* (Haken, dann Seite mit bis zu 4 IPs und eigenem *Verbindung testen*), PV-Leistung (kWp), Batterie (kWh), *Verbindung testen* |
 | WLAN | Netz suchen und wählen, WLAN-Passwort |
 | IP | Automatisch (DHCP) oder feste IP |
 | Anzeige | Ausrichtung (normal / 180° gedreht), Flussrichtung als Pfeile oder laufende Punkte, Netzladung der Batterie Nein/Ja, Ersatzstrom: höchste Last je Phase |

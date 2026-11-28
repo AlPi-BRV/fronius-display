@@ -29,7 +29,7 @@
 #include "display_rgb.h"
 #include "fonts.h"
 
-#define FW_VERSION  "0.1.15"
+#define FW_VERSION  "0.2.0"
 
 // Board-Kennung: steckt in jedem Dateinamen des Releases. Die Update-Suche
 // nimmt NUR Dateien mit der eigenen Kennung, damit ein 5" nie die 7"-Firmware
@@ -173,7 +173,13 @@ static uint16_t mix565(uint16_t a, uint16_t b, float t) {
 // ---------------------------------------------------------------
 static Preferences prefs;
 static String   froniusHost = FRONIUS_HOST;
-static String   froniusHost2;              // optional: zweiter Fronius-Wechselrichter (ohne eigenen Smart Meter)
+// Weitere Fronius-Wechselrichter per IP (ohne eigenen Smart Meter beim ersten), feste Obergrenze.
+// Mehr wird es nicht geben: groessere Anlagen besser per Smart Meter (ruhige Anzeige geht vor).
+static const int MAX_XINV = 4;
+static bool     xInvOn = false;            // Haken "Weitere Wechselrichter"
+static String   xHost[MAX_XINV];           // IPs (leer = Platz frei); bleiben auch bei "aus" gespeichert
+static bool xActive(int i) { return xInvOn && xHost[i].length() > 0; }
+static int xActiveCount() { int n = 0; for (int i = 0; i < MAX_XINV; i++) if (xActive(i)) n++; return n; }
 static String   wifiSsid   = WIFI_SSID;
 static String   wifiPass   = WIFI_PASS;
 static bool     ipFixed    = false;
@@ -209,8 +215,10 @@ static uint8_t dimDuty() { uint8_t d = brightDuty(brightPct); return d < BRIGHT_
 static void loadSettings() {
   prefs.begin(NVS_NS, true);
   froniusHost = prefs.getString("host", froniusHost);
-  froniusHost2 = prefs.getString("host2", "");
-  wifiSsid   = prefs.getString("ssid", wifiSsid);
+  xInvOn     = prefs.getBool("xinv", false);
+  for (int i = 0; i < MAX_XINV; i++) xHost[i] = prefs.getString(("xh" + String(i)).c_str(), "");
+  String oldHost2 = prefs.isKey("host2") ? prefs.getString("host2", "") : String();
+  wifiSsid  = prefs.getString("ssid", wifiSsid);
   wifiPass   = prefs.getString("wpass", wifiPass);
   ipFixed    = prefs.getBool("ipfix", false);
   ipAddr     = prefs.getString("ip", "");
@@ -240,6 +248,16 @@ static void loadSettings() {
   prefs.end();
 
   prefs.begin(NVS_NS, false);
+  // bis 0.1.15: ein zweiter Fronius im Feld "IP 2. WR" -> erster Platz der weiteren WR
+  if (prefs.isKey("host2")) {
+    if (oldHost2.length() && xHost[0].length() == 0) {
+      xHost[0] = oldHost2;
+      xInvOn = true;
+      prefs.putString("xh0", xHost[0]);
+      prefs.putBool("xinv", true);
+    }
+    prefs.remove("host2");
+  }
   String last = prefs.getString("fwver", "");
   if (last != FW_VERSION) {
     prefs.putString("fwver", FW_VERSION);
@@ -275,6 +293,7 @@ struct FlowData {
   double eInvTotal = NAN;          // Zaehler des Fronius-Wechselrichters in Wh
   float  pInv = NAN;               // AC-Leistung des Wechselrichters (< 0 = nimmt aus dem Netz auf)
   double eDay = NAN;               // Site.E_Day in Wh (nur SnapINverter/Datamanager, GEN24 liefert null)
+  int    nInv = 0;                 // Anzahl Wechselrichter unter "Inverters" (Datamanager: mehrere moeglich)
   int    nSec = 0;
   SecMeter sec[4];
   int    nOhm = 0;                 // Ohmpilot (Heizstab)
@@ -321,21 +340,23 @@ struct BattInfo {
   float  phV[3] = { NAN, NAN, NAN };   // V
 };
 
-// Optionaler zweiter Fronius-Wechselrichter (eigene IP, z. B. zweiter GEN24 ohne Batterie).
-// Der erste kennt ihn nicht: dessen P_Load ist um die Leistung des zweiten zu klein.
-struct Inv2Data {
+// Weitere Fronius-Wechselrichter (eigene IP, z. B. zweiter GEN24 ohne Batterie oder Symo
+// mit eigenem Datamanager). Der erste kennt sie nicht: dessen P_Load ist um ihre Leistung zu klein.
+struct XInvData {
   bool     valid = false;          // aktuelle Werte da
-  float    p = NAN;                // AC-Leistung (Inverters.P)
-  float    pPv = NAN;
+  float    p = NAN;                // AC-Leistung (Inverters.P, Summe bei Datamanager mit mehreren WR)
   double   eTotal = NAN;           // Zaehler in Wh (bleibt erhalten, wenn er kurz nicht antwortet)
   uint32_t lastOk = 0;
+  uint8_t  nInv = 0;               // Wechselrichter hinter dieser IP
+  bool     snap = false;           // Datamanager (SnapINverter) statt GEN24
 };
 
 static FlowData    flow;
 static MeterData   meter;
 static StorageData storage;
 static BattInfo    battInfo;
-static Inv2Data    inv2;
+static XInvData    xinv[MAX_XINV];
+static bool        dupWarn = false;   // Hausverbrauch laengere Zeit negativ: Erzeuger doppelt erfasst?
 static uint32_t    nextStorageFetch = 0;
 static uint32_t    nextBattInfoFetch = 0;
 static uint32_t  lastPoll = 0;
@@ -375,7 +396,14 @@ static float pvGenW() {            // weitere Wechselrichter (Smart Meter, Kateg
   float s = 0;
   for (int i = 0; i < flow.nSec; i++)
     if (flow.sec[i].gen && !isnan(flow.sec[i].p)) s += fabsf(flow.sec[i].p);
-  if (inv2.valid && !isnan(inv2.p) && inv2.p > 0) s += inv2.p;   // zweiter Fronius
+  for (int i = 0; i < MAX_XINV; i++)                            // weitere Fronius per IP
+    if (xinv[i].valid && !isnan(xinv[i].p) && xinv[i].p > 0) s += xinv[i].p;
+  return s;
+}
+static float xInvW() {             // Summe der weiteren Fronius per IP (nur die mit aktuellen Werten)
+  float s = 0;
+  for (int i = 0; i < MAX_XINV; i++)
+    if (xinv[i].valid && !isnan(xinv[i].p) && xinv[i].p > 0) s += xinv[i].p;
   return s;
 }
 static float pvTotalW() {
@@ -396,7 +424,7 @@ static float loadW() {
 // Tageswerte – der GEN24 liefert keine E_Day-Werte, darum selbst rechnen:
 //   - Netzbezug, Einspeisung, weitere Wechselrichter: Zaehlerstaende der
 //     Smart Meter, Stand um Mitternacht gemerkt (genau)
-//   - zweiter Fronius (eigene IP): sein Zaehler E_Total (genau)
+//   - weitere Fronius (eigene IP, bis zu 4): ihre Zaehler E_Total (genau)
 //   - PV des Fronius, Batterie geladen/entladen: Zaehler des Wechselrichters aus
 //     /components/readable (genau, ab 0.1.13). Fehlen sie (Symo Hybrid, SnapINverter):
 //     PV aus Site.E_Day, sonst Leistung ueber die Zeit, solange das Display laeuft
@@ -423,16 +451,27 @@ struct DayStoreV2 {               // Aufbau 0.1.12
   float    acInWh = 0;
   float    gridBattWh = 0;
 };
+struct DayStoreV3 {               // Aufbau 0.1.13 – 0.1.15
+  uint32_t day = 0;
+  uint16_t startMin = 0;
+  uint16_t ver = 3;
+  double   eImp = NAN, eExp = NAN, eGen = NAN, eInv = NAN;
+  float    pvWh = 0, loadWh = 0, battInWh = 0, battOutWh = 0;
+  float    acInWh = 0;
+  float    gridBattWh = 0;
+  double   cPv = NAN, cBattIn = NAN, cBattOut = NAN;
+  double   eInv2 = NAN;
+};
 struct DayStore {
   uint32_t day = 0;               // JJJJMMTT
   uint16_t startMin = 0;          // Minute des Tages, ab der gezaehlt wird (0 = ganzer Tag)
-  uint16_t ver = 3;
+  uint16_t ver = 4;
   double   eImp = NAN, eExp = NAN, eGen = NAN, eInv = NAN;   // Zaehlerstaende am Tagesbeginn
   float    pvWh = 0, loadWh = 0, battInWh = 0, battOutWh = 0;
   float    acInWh = 0;            // vom Wechselrichter aus dem AC-Netz aufgenommen (Batterie laden)
   float    gridBattWh = 0;        // davon aus dem oeffentlichen Netz
   double   cPv = NAN, cBattIn = NAN, cBattOut = NAN;          // Zaehler des Wechselrichters (Wh)
-  double   eInv2 = NAN;           // Zaehler des zweiten Fronius (Wh)
+  double   eX[MAX_XINV] = { NAN, NAN, NAN, NAN };   // Zaehler der weiteren Fronius am Tagesbeginn (Wh)
 };
 static DayStore dayS;
 static uint32_t lastIntegMs = 0;
@@ -442,7 +481,8 @@ struct Today {
   bool  valid = false;
   float pv = NAN, pvFr = NAN, pvGen = NAN, load = NAN, imp = NAN, exp = NAN;
   float battIn = NAN, battOut = NAN, invCounter = NAN;
-  float pvInv2 = NAN;              // zweiter Fronius
+  float pvX[MAX_XINV] = { NAN, NAN, NAN, NAN };   // weitere Fronius je IP
+  float pvXSum = 0;                // Summe davon
   uint8_t pvSrc = 0;               // PV Fronius: 0 Leistung x Zeit, 1 E_Day, 2 Zaehler
   bool  battCnt = false;           // Batterie aus Zaehlern
   float gridBatt = NAN;            // Batterie aus dem Netz geladen (nur mit Einstellung Netzladung)
@@ -471,8 +511,19 @@ static void dayLoad() {
   prefs.begin(NVS_NS, true);
   DayStore d;
   size_t len = prefs.getBytesLength("day");
-  if (len == sizeof(d) && prefs.getBytes("day", &d, sizeof(d)) == sizeof(d) && d.ver == 3) {
+  if (len == sizeof(d) && prefs.getBytes("day", &d, sizeof(d)) == sizeof(d) && d.ver == 4) {
     dayS = d;
+  } else if (len == sizeof(DayStoreV3)) {              // Stand von 0.1.13 – 0.1.15 uebernehmen
+    DayStoreV3 o;
+    if (prefs.getBytes("day", &o, sizeof(o)) == sizeof(o) && o.ver == 3) {
+      d.day = o.day; d.startMin = o.startMin;
+      d.eImp = o.eImp; d.eExp = o.eExp; d.eGen = o.eGen; d.eInv = o.eInv;
+      d.pvWh = o.pvWh; d.loadWh = o.loadWh; d.battInWh = o.battInWh; d.battOutWh = o.battOutWh;
+      d.acInWh = o.acInWh; d.gridBattWh = o.gridBattWh;
+      d.cPv = o.cPv; d.cBattIn = o.cBattIn; d.cBattOut = o.cBattOut;
+      d.eX[0] = o.eInv2;                               // zweiter WR = erster Platz der weiteren
+      dayS = d;
+    }
   } else if (len == sizeof(DayStoreV2)) {              // Stand von 0.1.12 uebernehmen
     DayStoreV2 o;
     if (prefs.getBytes("day", &o, sizeof(o)) == sizeof(o) && o.ver == 2) {
@@ -523,7 +574,9 @@ static void computeToday() {
     t.exp = (float)(meter.eExp - dayS.eExp);
   }
   t.pvGen = (meter.genValid && !isnan(dayS.eGen)) ? (float)(meter.eGen - dayS.eGen) : 0;
-  if (froniusHost2.length() && cnt(inv2.eTotal, dayS.eInv2, t.pvInv2)) t.pvGen += t.pvInv2;
+  for (int i = 0; i < MAX_XINV; i++)
+    if (xActive(i) && cnt(xinv[i].eTotal, dayS.eX[i], t.pvX[i])) t.pvXSum += t.pvX[i];
+  t.pvGen += t.pvXSum;
   if (!isnan(flow.eInvTotal) && !isnan(dayS.eInv)) t.invCounter = (float)(flow.eInvTotal - dayS.eInv);
   t.pv = t.pvFr + t.pvGen;
   // Verbrauch aus Zaehlerstaenden (stimmt auch, wenn das Display zwischendurch aus war):
@@ -571,7 +624,8 @@ static void dayUpdate() {
     dayS.cBattOut = battInfo.cBattOut;
     changed = true;
   }
-  if (isnan(dayS.eInv2) && froniusHost2.length() && !isnan(inv2.eTotal)) { dayS.eInv2 = inv2.eTotal; changed = true; }
+  for (int i = 0; i < MAX_XINV; i++)
+    if (isnan(dayS.eX[i]) && xActive(i) && !isnan(xinv[i].eTotal)) { dayS.eX[i] = xinv[i].eTotal; changed = true; }
   if (changed) daySave();
 
   // Leistung * Zeit; groessere Luecken (Display aus, Einstellungen offen) zaehlen nicht
@@ -748,12 +802,14 @@ static String battModeText(const String& m) {
 // ---------------------------------------------------------------
 // Fronius: lesen
 // ---------------------------------------------------------------
-static bool fetchJson(const String& host, const char* path, JsonDocument& doc) {
+// fast: kurze Wartezeiten (weitere Wechselrichter – einer, der nicht antwortet, soll
+// die Abfrage des ersten nicht aufhalten)
+static bool fetchJson(const String& host, const char* path, JsonDocument& doc, bool fast = false) {
   if (WiFi.status() != WL_CONNECTED || host.length() == 0) { lastHttp = -1; return false; }
   HTTPClient http;
   http.useHTTP10(true);   // kein "chunked" – Antwort direkt aus dem Datenstrom lesen
-  http.setTimeout(4000);
-  http.setConnectTimeout(3000);
+  http.setTimeout(fast ? 2500 : 4000);
+  http.setConnectTimeout(fast ? 1500 : 3000);
   if (!http.begin("http://" + host + path)) { lastHttp = -1; return false; }
   int code = http.GET();
   lastHttp = code;
@@ -772,9 +828,9 @@ static bool fetchJson(const String& host, const char* path, JsonDocument& doc) {
   return true;
 }
 
-static bool readPowerFlow(const String& host, FlowData& n) {
+static bool readPowerFlow(const String& host, FlowData& n, bool fast = false) {
   JsonDocument doc(&intAlloc);
-  if (!fetchJson(host, "/solar_api/v1/GetPowerFlowRealtimeData.fcgi", doc)) return false;
+  if (!fetchJson(host, "/solar_api/v1/GetPowerFlowRealtimeData.fcgi", doc, fast)) return false;
   JsonObjectConst d = doc["Body"]["Data"].as<JsonObjectConst>();
   if (d.isNull()) return false;
   JsonObjectConst site = d["Site"].as<JsonObjectConst>();
@@ -787,8 +843,10 @@ static bool readPowerFlow(const String& host, FlowData& n) {
   n.eDay = jd(site["E_Day"]);
   n.eInvTotal = NAN;
   n.pInv = NAN;
+  n.nInv = 0;
   for (JsonPairConst kv : d["Inverters"].as<JsonObjectConst>()) {
     JsonObjectConst inv = kv.value().as<JsonObjectConst>();
+    n.nInv++;
     double soc = jd(inv["SOC"]);
     if (!isnan(soc)) { n.soc = soc; n.hasBatt = true; }
     n.battMode = js(inv["Battery_Mode"]);
@@ -1008,8 +1066,9 @@ struct PollResult {
   StorageData st;
   bool binfOk = false;
   BattInfo bi;
-  bool inv2Ok = false;             // zweiter Fronius hat geantwortet
-  FlowData f2;
+  int  xIdx = -1;                  // in diesem Durchgang abgefragter weiterer Fronius (-1 = keiner)
+  bool xOk = false;                // ... hat geantwortet
+  FlowData fx;
 };
 static SemaphoreHandle_t netMx = nullptr;
 static SemaphoreHandle_t dataMx = nullptr;
@@ -1029,13 +1088,14 @@ static String hostCopy() {
   if (dataMx) xSemaphoreGive(dataMx);
   return h;
 }
-static String host2Copy() {
+static String xHostCopy(int i) {       // leer, wenn der Platz nicht aktiv ist
   if (dataMx) xSemaphoreTake(dataMx, portMAX_DELAY);
-  String h = froniusHost2;
+  String h = xActive(i) ? xHost[i] : String();
   if (dataMx) xSemaphoreGive(dataMx);
   return h;
 }
-static uint32_t nextInv2Fetch = 0;     // zweiter WR antwortet nicht: seltener fragen
+static uint32_t xNextFetch[MAX_XINV] = { 0, 0, 0, 0 };   // WR antwortet nicht: erst nach 1 min wieder
+static int      xTurn = 0;                               // reihum: wer ist als Naechster dran
 
 // Alle Abfragen nacheinander; der Speicher nur jede Minute
 static void fetchAll(const String& host, PollResult& r) {
@@ -1057,13 +1117,43 @@ static void fetchAll(const String& host, PollResult& r) {
     r.binfOk = readBattInfo(host, r.bi);
     nextBattInfoFetch = millis() + (r.binfOk ? (r.f.backup ? 10000UL : 60000UL) : 60UL * 60000UL);
   }
-  // zweiter Fronius: Leistung und Zaehler; antwortet er nicht, erst nach 1 min wieder
-  String h2 = host2Copy();
-  if (h2.length() && millis() >= nextInv2Fetch) {
+  // weitere Fronius: pro Durchgang nur EINER (reihum), mit kurzen Wartezeiten –
+  // die Anzeige bleibt ruhig, auch wenn einer nicht antwortet (dann 1 min Pause)
+  for (int k = 0; k < MAX_XINV; k++) {
+    int i = (xTurn + k) % MAX_XINV;
+    String hx = xHostCopy(i);
+    if (!hx.length() || millis() < xNextFetch[i]) continue;
     int keep = lastHttp;                        // Meldungen beziehen sich auf den ersten WR
-    r.inv2Ok = readPowerFlow(h2, r.f2);
+    r.xIdx = i;
+    r.xOk = readPowerFlow(hx, r.fx, true);
     lastHttp = keep;
-    if (!r.inv2Ok) nextInv2Fetch = millis() + 60000UL;
+    xNextFetch[i] = r.xOk ? 0 : millis() + 60000UL;
+    xTurn = (i + 1) % MAX_XINV;
+    break;
+  }
+}
+
+// Werte eines weiteren WR gelten 3 min – bei langsamer Abfrage und mehreren WR entsprechend laenger
+static uint32_t xValidMs() {
+  uint32_t n = (uint32_t)xActiveCount();
+  uint32_t ms = 3UL * n * pollMs;
+  return ms > 3UL * 60000UL ? ms : 3UL * 60000UL;
+}
+
+// Plausibilitaet: wird der Hausverbrauch mit den weiteren WR laengere Zeit negativ, ist
+// vermutlich ein Erzeuger doppelt erfasst (per Smart Meter UND per IP).
+static void checkDuplicate(float rawLoad) {   // rawLoad: P_Load(WR1) - P(weitere), API-Vorzeichen
+  static uint32_t badSince = 0, okSince = 0;
+  uint32_t now = millis();
+  bool bad = xActiveCount() > 0 && !isnan(rawLoad) && rawLoad > 100.0f;   // > 100 W "Erzeugung" im Haus
+  if (bad) {
+    okSince = 0;
+    if (!badSince) badSince = now;
+    if (now - badSince > 5UL * 60000UL) dupWarn = true;
+  } else {
+    badSince = 0;
+    if (!okSince) okSince = now;
+    if (now - okSince > 10UL * 60000UL || xActiveCount() == 0) dupWarn = false;
   }
 }
 
@@ -1074,17 +1164,29 @@ static void applyPoll(const PollResult& r) {
     if (r.meterOk) meter = r.m;
     if (r.storOk) storage = r.st;
     if (r.binfOk) battInfo = r.bi;
-    if (r.inv2Ok) {
-      inv2.p = r.f2.pInv;
-      inv2.pPv = r.f2.pPv;
-      if (!isnan(r.f2.eInvTotal)) inv2.eTotal = r.f2.eInvTotal;
-      inv2.lastOk = millis();
+    if (r.xIdx >= 0 && r.xOk && xActive(r.xIdx)) {
+      XInvData& x = xinv[r.xIdx];
+      // Datamanager nachts: Inverters leer -> keine Leistung = 0 W
+      x.p = !isnan(r.fx.pInv) ? r.fx.pInv : (r.fx.nInv == 0 ? 0.0f : NAN);
+      if (isnan(x.p) && !isnan(r.fx.pPv)) x.p = r.fx.pPv;
+      if (!isnan(r.fx.eInvTotal)) x.eTotal = r.fx.eInvTotal;
+      x.nInv = (uint8_t)r.fx.nInv;
+      x.snap = !isnan(r.fx.eDay);
+      x.lastOk = millis();
     }
-    inv2.valid = froniusHost2.length() && inv2.lastOk && millis() - inv2.lastOk < 3UL * 60000UL;
-    // Der erste WR kennt den zweiten nicht: dessen Erzeugung fehlt in P_Load
-    // (P_Load wird dann sogar positiv). Hausverbrauch = P_Load(WR1) - P(WR2).
-    if (inv2.valid && !isnan(flow.pLoad) && !isnan(inv2.p) && inv2.p > 0)
-      flow.pLoad = fminf(flow.pLoad - inv2.p, 0.0f);
+    uint32_t vm = xValidMs();
+    for (int i = 0; i < MAX_XINV; i++)
+      xinv[i].valid = xActive(i) && xinv[i].lastOk && millis() - xinv[i].lastOk < vm;
+    // Der erste WR kennt die weiteren nicht: deren Erzeugung fehlt in P_Load
+    // (P_Load wird dann sogar positiv). Hausverbrauch = P_Load(WR1) - Summe P(weitere).
+    float xp = xInvW();
+    if (xp > 0 && !isnan(flow.pLoad)) {
+      float raw = flow.pLoad - xp;
+      checkDuplicate(raw);
+      flow.pLoad = fminf(raw, 0.0f);
+    } else {
+      checkDuplicate(NAN);
+    }
     failCount = 0;
     lastOkTime = uhrzeit();
     dayUpdate();
@@ -1854,6 +1956,10 @@ static void drawFlowHeader() {
     if (flow.valid && flow.backup) {
       int w = canvas.textWidth(uz);
       text("ERSATZSTROM", xr - w - 20, HEAD / 2, C_ACC_RED, MR_DATUM);
+    } else if (dupWarn) {
+      int w = canvas.textWidth(uz);
+      useFont(fS);
+      text("Erzeuger doppelt erfasst?", xr - w - 20, HEAD / 2, C_ACC_ORG, MR_DATUM);
     } else if (updateVersion.length()) {
       int w = canvas.textWidth(uz);
       useFont(fS);
@@ -1878,13 +1984,20 @@ static void pageHeader(const char* title, uint16_t col) {
   button(R_BACK, "< Zurück", false, C_BTN, C_TEXT, true);
 }
 
-// Zeile: Name links, Wert rechts (Zahl gross, Einheit klein)
+// Zeile: Name links, Wert rechts (Zahl gross, Einheit klein).
+// Viele Zeilen (mehrere Wechselrichter): engerer Abstand und kleinere Zahlen (detailCompact)
+static int detailStep = 52;
+static void detailCompact(int rows, int yFirst, int yLast) {
+  detailStep = 52;
+  if (rows > 1 && (yLast - yFirst) / (rows - 1) < 52) detailStep = max(34, (yLast - yFirst) / (rows - 1));
+}
 static int detailRow(const Rect& box, int y, const String& name, const String& num, const String& unit,
                      uint16_t nameCol = C_DIM, uint16_t valCol = C_TEXT) {
   useFont(fS);
   text(name, box.x + 18, y, nameCol, ML_DATUM);
-  numUnit(num, unit, box.x + box.w - 18, y + 10, 1, fB, fS, valCol);
-  return y + 52;
+  if (detailStep >= 48) numUnit(num, unit, box.x + box.w - 18, y + 10, 1, fB, fS, valCol);
+  else numUnit(num, unit, box.x + box.w - 18, y + 6, 1, fT, fS, valCol);
+  return y + detailStep;
 }
 static int detailPower(const Rect& b, int y, const String& name, float w, uint16_t nameCol = C_DIM) {
   String n, u;
@@ -1927,30 +2040,43 @@ static void boxTitle(const Rect& b, const char* t, uint16_t col) {
 static const Rect R_DL = { M, HEAD + 10, 385, 480 - HEAD - 20 };
 static const Rect R_DR = { M + 395, HEAD + 10, 385, 480 - HEAD - 20 };
 
+// Name eines weiteren Fronius auf der PV-Seite: Wechselrichter 2 ... 5
+static String xInvName(int i) {
+  if (xinv[i].nInv > 1) return "WR " + String(i + 2) + " (" + String(xinv[i].nInv) + " Stück)";
+  return "Wechselrichter " + String(i + 2);
+}
+
 static void drawDetailPv() {
+  int nX = xActiveCount();
+  int nGen = 0;
+  for (int i = 0; i < flow.nSec; i++) if (flow.sec[i].gen) nGen++;
   boxTitle(R_DL, "Jetzt", C_SUN);
   int y = R_DL.y + 76;
-  y = detailPower(R_DL, y, "Fronius Wechselrichter", flow.pPv);
+  bool showKwp = pvMaxW && 1 + nGen + nX + 1 + 2 <= 9;    // sehr viele Quellen: Anlage/Auslastung weglassen
+  detailCompact(1 + nGen + nX + 1 + (showKwp ? 2 : 0), y, R_DL.y + R_DL.h - 26);
+  y = detailPower(R_DL, y, nX ? "Wechselrichter 1" : "Fronius Wechselrichter", flow.pPv);
   for (int i = 0; i < flow.nSec; i++)
     if (flow.sec[i].gen) y = detailPower(R_DL, y, flow.sec[i].label, fabsf(flow.sec[i].p));
-  if (froniusHost2.length())
-    y = detailPower(R_DL, y, "2. Wechselrichter", inv2.valid && !isnan(inv2.p) ? fmaxf(inv2.p, 0.0f) : NAN);
+  for (int i = 0; i < MAX_XINV; i++)
+    if (xActive(i)) y = detailPower(R_DL, y, xInvName(i), xinv[i].valid && !isnan(xinv[i].p) ? fmaxf(xinv[i].p, 0.0f) : NAN);
   float pv = pvTotalW();
-  canvas.drawFastHLine(R_DL.x + 18, y - 26, R_DL.w - 36, C_BTN);
+  canvas.drawFastHLine(R_DL.x + 18, y - detailStep / 2, R_DL.w - 36, C_BTN);
   y = detailPower(R_DL, y, "Gesamt", pv, C_TEXT);
-  if (pvMaxW) {
+  if (showKwp) {
     y = detailRow(R_DL, y, "Anlage", fmt(pvMaxW / 1000.0f, 1), "kWp");
     y = detailRow(R_DL, y, "Auslastung", isnan(pv) ? String("--") : String((int)lroundf(pv * 100.0f / pvMaxW)), "%");
   }
 
   boxTitle(R_DR, "Heute", C_SUN);
   y = R_DR.y + 76;
-  y = detailEnergy(R_DR, y, "Fronius", today.pvFr);
-  if (froniusHost2.length()) y = detailEnergy(R_DR, y, "2. Wechselrichter", today.pvInv2);
+  detailCompact(1 + nX + (meter.genValid ? 1 : 0) + 1, y, R_DR.y + R_DR.h - 104);
+  y = detailEnergy(R_DR, y, nX ? "Wechselrichter 1" : "Fronius", today.pvFr);
+  for (int i = 0; i < MAX_XINV; i++)
+    if (xActive(i)) y = detailEnergy(R_DR, y, xInvName(i), today.pvX[i]);
   if (meter.genValid)
-    y = detailEnergy(R_DR, y, froniusHost2.length() ? "Weitere (Smart Meter)" : "Weitere Wechselrichter",
-                     today.pvGen - (isnan(today.pvInv2) ? 0 : today.pvInv2));
+    y = detailEnergy(R_DR, y, nX ? "Weitere (Smart Meter)" : "Weitere Wechselrichter", today.pvGen - today.pvXSum);
   y = detailEnergy(R_DR, y, "Gesamt", today.pv);
+  detailStep = 52;
   useFont(fXS);
   boxNote(R_DR, R_DR.y + R_DR.h - 52,
           today.pvSrc == 2 ? String("Fronius: Zähler des Wechselrichters (PV, alle Strings).")
@@ -1970,7 +2096,13 @@ static void drawDetailLoad() {
   }
   for (int i = 0; i < flow.nSec; i++)
     if (!flow.sec[i].gen) y = detailPower(R_DL, y, flow.sec[i].label, fabsf(flow.sec[i].p));
-  if (flow.nOhm == 0) boxNote(R_DL, R_DL.y + R_DL.h - 28, "Wallbox und Heizstab erscheinen hier, sobald vorhanden.");
+  if (dupWarn) {
+    useFont(fXS);
+    text("Verbrauch rechnerisch negativ: Erzeuger doppelt", R_DL.x + 18, R_DL.y + R_DL.h - 50, C_ACC_ORG, ML_DATUM);
+    text("erfasst (Smart Meter UND IP)? Einstellungen prüfen", R_DL.x + 18, R_DL.y + R_DL.h - 28, C_ACC_ORG, ML_DATUM);
+  } else if (flow.nOhm == 0) {
+    boxNote(R_DL, R_DL.y + R_DL.h - 28, "Wallbox und Heizstab erscheinen hier, sobald vorhanden.");
+  }
 
   boxTitle(R_DR, "Heute", C_ACC_BLUE);
   y = R_DR.y + 76;
@@ -2099,8 +2231,9 @@ static void drawDetail() {
 // ---------------------------------------------------------------
 // Felder: 0 IP Wechselrichter, 1 PV-Leistung kWp, 2 Batterie kWh,
 //         3 WLAN, 4 WLAN-Passwort, 5 feste IP, 6 Subnetz, 7 Gateway, 8 DNS,
-//         9 IP zweiter Wechselrichter (optional)
-static const int NF = 10;
+//         9..12 IP weitere Wechselrichter (Seite "Weitere Wechselrichter")
+static const int XF0 = 9;               // erstes Feld der weiteren WR
+static const int NF = XF0 + MAX_XINV;
 static String   edVal[NF];
 static int      edField = 0;
 static int      edTab = 0;
@@ -2110,8 +2243,11 @@ static uint32_t edPoll = 5000;
 static bool     edAnim = true;
 static bool     edGridChg = false;
 static uint16_t edBkpLim = 2000;
+static bool     edXOn = false;
 static bool     picPage = false;
 static bool     nightPage = false;
+static bool     xinvPage = false;       // Seite "Weitere Wechselrichter"
+static String   xTest[MAX_XINV];        // Ergebnis "Verbindung testen" je Feld (leer = noch nicht getestet)
 enum KbLayer { KB_LOWER, KB_UPPER, KB_SYM };
 static KbLayer  kbLayer = KB_LOWER;
 
@@ -2122,9 +2258,10 @@ static int    scanRssi[8];
 
 static const char* const FIELD_LABEL[NF] = { "IP Wechselrichter", "PV-Leistung kWp", "Batterie kWh", "WLAN",
                                              "WLAN-Passwort", "IP-Adresse", "Subnetz", "Gateway", "DNS",
-                                             "IP 2. WR (optional)" };
-// Reiter Fronius: Felder in dieser Reihenfolge
-static const int FRO_FIELDS[4] = { 0, 9, 1, 2 };
+                                             "Wechselrichter 2", "Wechselrichter 3", "Wechselrichter 4",
+                                             "Wechselrichter 5" };
+// Reiter Fronius: Felder in dieser Reihenfolge (-1 = Zeile "Weitere WR" mit Haken und Knopf)
+static const int FRO_FIELDS[4] = { 0, -1, 1, 2 };
 static const int NTAB = 5;
 static const char* const TAB_NAME[NTAB] = { "Fronius", "WLAN", "IP", "Anzeige", "System" };
 
@@ -2155,6 +2292,8 @@ static Rect sideBtn(int i) {
 // Reiter Fronius und IP: links Felder, rechts Ziffernblock (froField: Zeile 0..3)
 static Rect froField(int row) { return { M + 170, HEAD + 12 + row * 60, 300, 48 }; }
 static const Rect R_TEST = { M, HEAD + 12 + 4 * 60, 470, 52 };
+static const Rect R_XCHK = { M + 170, HEAD + 12 + 60, 110, 48 };      // Haken "Weitere WR" ein/aus
+static const Rect R_XBTN = { M + 290, HEAD + 12 + 60, 180, 48 };      // -> Seite mit den IPs
 static const Rect R_IP_AUTO = { M, HEAD + 10, 225, 56 };
 static const Rect R_IP_FIX  = { M + 235, HEAD + 10, 225, 56 };
 static Rect ipField(int i) { return { M + 160, HEAD + 86 + (i - 5) * 68, 310, 50 }; }
@@ -2274,7 +2413,9 @@ static void openSettings(int tab) {
   edVal[6] = ipMask;
   edVal[7] = ipGw;
   edVal[8] = ipDns;
-  edVal[9] = froniusHost2;
+  for (int i = 0; i < MAX_XINV; i++) { edVal[XF0 + i] = xHost[i]; xTest[i] = ""; }
+  edXOn = xInvOn;
+  xinvPage = false;
   edIpFixed = ipFixed;
   edPoll = pollMs;
   edAnim = animOn;
@@ -2555,9 +2696,86 @@ static void nightTap(int x, int y) {
     if (hit(nightLvlBtn(i), x, y)) { nightLvl = i; nightSave(); return; }
 }
 
+// Haken-Feld: Kaestchen links, "Ein"/"Aus" rechts daneben
+static void drawCheck(const Rect& r, bool on) {
+  canvas.fillSmoothRoundRect(r.x, r.y, r.w, r.h, 10, on ? C_BTN_SEL : C_BTN);
+  if (on) canvas.drawRoundRect(r.x, r.y, r.w, r.h, 10, C_ACC_GRN);
+  int bx = r.x + 10, by = r.y + (r.h - 28) / 2;
+  canvas.drawRoundRect(bx, by, 28, 28, 5, on ? C_ACC_GRN : C_DIM);
+  if (on) {
+    canvas.drawWideLine(bx + 6, by + 15, bx + 12, by + 21, 2.0f, C_ACC_GRN);
+    canvas.drawWideLine(bx + 12, by + 21, bx + 23, by + 7, 2.0f, C_ACC_GRN);
+  }
+  useFont(fT);
+  text(on ? "Ein" : "Aus", bx + 40, r.y + r.h / 2, on ? C_TEXT : C_DIM, ML_DATUM);
+}
+
+// Seite "Weitere Wechselrichter": bis zu 4 IPs, Verbindung testen, Ziffernblock
+static void drawXInv() {
+  useFont(fT);
+  text("Weitere Wechselrichter", M + 6, HEAD / 2, C_TEXT, ML_DATUM);
+  button(R_SAVE, "Fertig", false, C_BTN, C_ACC_GRN, true);
+  for (int k = 0; k < MAX_XINV; k++) {
+    int i = XF0 + k;
+    Rect r = froField(k);
+    fitFont(FIELD_LABEL[i], r.x - M - 10, &fS, &fXS);
+    text(FIELD_LABEL[i], M + 4, r.y + r.h / 2, i == edField ? C_ACC_GRN : C_DIM, ML_DATUM);
+    drawField(r, i, i == edField);
+  }
+  button(R_TEST, "Verbindung testen", false);
+  useFont(fXS);
+  int y = R_TEST.y + R_TEST.h + 20;
+  bool tested = false;
+  for (int k = 0; k < MAX_XINV; k++) if (xTest[k].length()) tested = true;
+  if (tested) {
+    for (int k = 0; k < MAX_XINV; k++) {
+      if (!edVal[XF0 + k].length()) continue;
+      String t = "WR " + String(k + 2) + ": " + (xTest[k].length() ? xTest[k] : String("--"));
+      fitFont(t, PAD_X - M - 14, &fXS);
+      text(t, M + 4, y, xTest[k].startsWith("ok") && xTest[k].indexOf('!') < 0 ? C_ACC_GRN : C_ACC_ORG, ML_DATUM);
+      y += 22;
+    }
+  } else {
+    text("Nur Fronius, die beim ersten NICHT schon", M + 4, y, C_DIM, ML_DATUM);
+    text("per Smart Meter erscheinen – nie beides.", M + 4, y + 22, C_DIM, ML_DATUM);
+    text("Ein Datamanager mit mehreren WR = eine IP.", M + 4, y + 44, C_DIM, ML_DATUM);
+    text("Höchstens 4 – größere Anlagen per Smart Meter.", M + 4, y + 66, C_DIM, ML_DATUM);
+  }
+  drawPad();
+}
+
+static bool testXInv(int k);
+static void keyInput(const String& t);
+
+static void xinvTap(int x, int y) {
+  if (hit(R_SAVE, x, y)) { xinvPage = false; edField = 0; return; }
+  for (int k = 0; k < MAX_XINV; k++)
+    if (hit(froField(k), x, y)) { edField = XF0 + k; return; }
+  if (hit(R_TEST, x, y)) {
+    showMessage("Prüfe weitere Wechselrichter ...");
+    int n = 0;
+    for (int k = 0; k < MAX_XINV; k++) {
+      edVal[XF0 + k].trim();
+      if (edVal[XF0 + k].length()) { testXInv(k); n++; } else xTest[k] = "";
+    }
+    if (!n) toast("Keine IP eingetragen", C_ACC_ORG);
+    return;
+  }
+  for (int i = 0; i < 12; i++) {
+    if (hit(padKey(i), x, y)) {
+      if (edField >= XF0 && edField < NF && (edVal[edField].length() < 15 || i == 11)) {
+        keyInput(PAD_KEYS[i]);
+        xTest[edField - XF0] = "";
+      }
+      return;
+    }
+  }
+}
+
 static void drawSettingsBody() {
   if (picPage) { drawPicture(); return; }
   if (nightPage) { drawNight(); return; }
+  if (xinvPage) { drawXInv(); return; }
   if (wifiList) { drawWifiList(); return; }
   for (int i = 0; i < NTAB; i++) button(tabRect(i), TAB_NAME[i], edTab == i, C_BTN, C_TEXT, true);
   button(R_CANCEL, "Abbrechen", false, C_BTN, C_TEXT, true);
@@ -2567,6 +2785,16 @@ static void drawSettingsBody() {
     for (int row = 0; row < 4; row++) {
       int i = FRO_FIELDS[row];
       Rect r = froField(row);
+      if (i < 0) {                                   // Zeile "Weitere WR"
+        useFont(fS);
+        text("Weitere WR", M + 4, r.y + r.h / 2, C_DIM, ML_DATUM);
+        drawCheck(R_XCHK, edXOn);
+        int n = 0;
+        for (int k = 0; k < MAX_XINV; k++) if (edVal[XF0 + k].length()) n++;
+        button(R_XBTN, edXOn ? (n ? String("IPs (" + String(n) + ") ...") : String("IPs eintragen ...")) : String("IPs ..."),
+               false, C_BTN, edXOn ? C_TEXT : C_DIM, true);
+        continue;
+      }
       fitFont(FIELD_LABEL[i], r.x - M - 10, &fS, &fXS);
       text(FIELD_LABEL[i], M + 4, r.y + r.h / 2, i == edField ? C_ACC_GRN : C_DIM, ML_DATUM);
       drawField(r, i, i == edField);
@@ -2574,7 +2802,7 @@ static void drawSettingsBody() {
     button(R_TEST, "Verbindung testen", false);
     useFont(fXS);
     int y = R_TEST.y + R_TEST.h + 20;
-    text("2. WR: zweiter Fronius ohne eigenen Smart Meter, sonst leer", M + 4, y, C_DIM, ML_DATUM);
+    text("Weitere WR: bis zu 4 Fronius ohne eigenen Smart Meter", M + 4, y, C_DIM, ML_DATUM);
     text("PV-Leistung: Vollausschlag des PV-Rings (z. B. 13.3)", M + 4, y + 22, C_DIM, ML_DATUM);
     text(battCapReported() > 0 ? "Batterie: meldet " + fmt(battCapReported() / 1000.0f, 2) +
                                      " kWh – eigener Wert hat Vorrang"
@@ -2713,10 +2941,21 @@ static void saveSettings() {
   for (int i = 0; i < NF; i++) if (!isPassField(i)) edVal[i].trim();
   IPAddress hostIp;
   if (!parseIp(edVal[0], hostIp)) { edTab = 0; edField = 0; toast("IP des Wechselrichters fehlt oder ungültig", C_ACC_ORG); return; }
-  if (edVal[9].length()) {
-    IPAddress h2;
-    if (!parseIp(edVal[9], h2)) { edTab = 0; edField = 9; toast("IP des 2. Wechselrichters ungültig (oder leer lassen)", C_ACC_ORG); return; }
-    if (h2 == hostIp) { edTab = 0; edField = 9; toast("2. Wechselrichter: andere IP als der erste eintragen", C_ACC_ORG); return; }
+  if (edXOn) {
+    IPAddress xi[MAX_XINV];
+    int n = 0;
+    for (int k = 0; k < MAX_XINV; k++) {
+      int f = XF0 + k;
+      if (!edVal[f].length()) continue;
+      String nm = "Wechselrichter " + String(k + 2);
+      auto bad = [&](const String& m) { edTab = 0; xinvPage = true; edField = f; toast(m, C_ACC_ORG); };
+      if (!parseIp(edVal[f], xi[k])) { bad(nm + ": IP ungültig (oder leer lassen)"); return; }
+      if (xi[k] == hostIp) { bad(nm + ": andere IP als Wechselrichter 1 eintragen"); return; }
+      for (int j = 0; j < k; j++)
+        if (edVal[XF0 + j].length() && xi[j] == xi[k]) { bad(nm + ": IP schon bei Wechselrichter " + String(j + 2)); return; }
+      n++;
+    }
+    if (n == 0) edXOn = false;             // Haken ohne IP: nichts zu tun
   }
   uint32_t pv, bat;
   if (!parseKilo(edVal[1], pv)) { edTab = 0; edField = 1; toast("PV-Leistung ungültig (z. B. 13.3)", C_ACC_ORG); return; }
@@ -2746,10 +2985,16 @@ static void saveSettings() {
                     (edIpFixed && (edVal[5] != ipAddr || edVal[6] != ipMask || edVal[7] != ipGw ||
                                    edVal[8] != ipDns));
   bool hostChanged = edVal[0] != froniusHost;
-  bool host2Changed = edVal[9] != froniusHost2;
+  bool xChanged[MAX_XINV];
+  for (int k = 0; k < MAX_XINV; k++) {
+    bool wasOn = xActive(k);
+    bool nowOn = edXOn && edVal[XF0 + k].length();
+    xChanged[k] = wasOn != nowOn || (nowOn && edVal[XF0 + k] != xHost[k]);
+  }
   if (dataMx) xSemaphoreTake(dataMx, portMAX_DELAY);
   froniusHost = edVal[0];
-  froniusHost2 = edVal[9];
+  xInvOn = edXOn;
+  for (int k = 0; k < MAX_XINV; k++) xHost[k] = edVal[XF0 + k];
   if (dataMx) xSemaphoreGive(dataMx);
   pvMaxW = pv;
   battWh = bat;
@@ -2767,7 +3012,8 @@ static void saveSettings() {
 
   prefs.begin(NVS_NS, false);
   prefs.putString("host", froniusHost);
-  prefs.putString("host2", froniusHost2);
+  prefs.putBool("xinv", xInvOn);
+  for (int k = 0; k < MAX_XINV; k++) prefs.putString(("xh" + String(k)).c_str(), xHost[k]);
   prefs.putUInt("pvmax", pvMaxW);
   prefs.putUInt("battwh", battWh);
   prefs.putString("ssid", wifiSsid);
@@ -2800,12 +3046,15 @@ static void saveSettings() {
     nextStorageFetch = 0;
     nextBattInfoFetch = 0;
   }
-  if (host2Changed) {                   // zweiter WR neu/anders/entfernt: seinen Zaehler neu beginnen
-    inv2 = Inv2Data();
-    dayS.eInv2 = NAN;
-    nextInv2Fetch = 0;
-    daySave();
+  bool anyX = false;
+  for (int k = 0; k < MAX_XINV; k++) {
+    if (!xChanged[k]) continue;         // weiterer WR neu/anders/entfernt: seinen Zaehler neu beginnen
+    xinv[k] = XInvData();
+    dayS.eX[k] = NAN;
+    xNextFetch[k] = 0;
+    anyX = true;
   }
+  if (anyX) { dupWarn = false; daySave(); }
 
   screen = SCR_FLOW;
   if (WiFi.status() != WL_CONNECTED) connectWifi(15000);
@@ -2835,6 +3084,38 @@ static void keyInput(const String& t) {
   }
 }
 
+// Einen weiteren WR pruefen: antwortet er, was ist es, wie viele WR dahinter, Leistung
+static bool testXInv(int k) {
+  String h = edVal[XF0 + k];
+  h.trim();
+  if (!h.length()) { xTest[k] = ""; return false; }
+  FlowData f;
+  bool ok;
+  int keep = lastHttp;
+  {
+    NetLock lock;
+    ok = readPowerFlow(h, f, true);
+  }
+  int code = lastHttp;
+  lastHttp = keep;
+  if (ok) {
+    bool snap = !isnan(f.eDay);
+    String t = snap ? "Datamanager" : "GEN24";
+    if (snap || f.nInv > 1) t += ", " + String(f.nInv) + " WR";
+    float p = !isnan(f.pInv) ? f.pInv : (f.nInv == 0 ? 0.0f : f.pPv);
+    t += ", jetzt " + powerText(isnan(p) ? NAN : fmaxf(p, 0.0f));
+    if (f.hasBatt) t += " – hat Batterie!";
+    xTest[k] = "ok: " + t;
+  } else if (code == 404) {
+    xTest[k] = "antwortet, aber keine Solar API (HTTP 404)";
+  } else if (code > 0) {
+    xTest[k] = "antwortet mit HTTP " + String(code);
+  } else {
+    xTest[k] = "NICHT erreichbar";
+  }
+  return ok;
+}
+
 static void testConnection() {
   String h = edVal[0];
   h.trim();
@@ -2848,16 +3129,18 @@ static void testConnection() {
   if (ok) {
     String s = "Wechselrichter erreichbar – PV " + powerText(f.pPv);
     if (f.hasBatt && !isnan(f.soc)) s += ", Batterie " + String((int)lroundf(f.soc)) + " %";
-    String h2 = edVal[9];
-    h2.trim();
     bool ok2 = true;
-    if (h2.length()) {
-      FlowData f2;
-      {
-        NetLock lock;
-        ok2 = readPowerFlow(h2, f2);
+    if (edXOn) {
+      int n = 0, nOk = 0;
+      for (int k = 0; k < MAX_XINV; k++) {
+        if (!edVal[XF0 + k].length()) continue;
+        n++;
+        if (testXInv(k)) nOk++;
       }
-      s += ok2 ? ", 2. WR " + powerText(f2.pInv) : String(" – 2. WR NICHT erreichbar");
+      if (n) {
+        ok2 = nOk == n;
+        s += ", weitere WR " + String(nOk) + " von " + String(n) + " erreichbar";
+      }
     }
     toast(s, ok2 ? C_ACC_GRN : C_ACC_ORG, 10000);
   } else if (lastHttp == 404) {
@@ -2873,6 +3156,7 @@ static void settingsTap(int x, int y) {
   needRedraw = true;
   if (picPage) { pictureTap(x, y); return; }
   if (nightPage) { nightTap(x, y); return; }
+  if (xinvPage) { xinvTap(x, y); return; }
   if (wifiList) {
     if (hit(R_SAVE, x, y)) { wifiList = false; return; }
     for (int i = 0; i < scanN; i++) {
@@ -2898,7 +3182,10 @@ static void settingsTap(int x, int y) {
 
   if (edTab == 0 || (edTab == 2 && edIpFixed)) {
     if (edTab == 0) {
-      for (int row = 0; row < 4; row++) if (hit(froField(row), x, y)) { edField = FRO_FIELDS[row]; return; }
+      if (hit(R_XCHK, x, y)) { edXOn = !edXOn; if (edXOn) { xinvPage = true; edField = XF0; } return; }
+      if (hit(R_XBTN, x, y)) { if (edXOn) { xinvPage = true; edField = XF0; } else toast("Erst den Haken setzen", C_ACC_ORG); return; }
+      for (int row = 0; row < 4; row++)
+        if (FRO_FIELDS[row] >= 0 && hit(froField(row), x, y)) { edField = FRO_FIELDS[row]; return; }
       if (hit(R_TEST, x, y)) { testConnection(); return; }
     }
     for (int i = 0; i < 12; i++) {
