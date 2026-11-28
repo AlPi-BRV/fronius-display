@@ -29,7 +29,7 @@
 #include "display_rgb.h"
 #include "fonts.h"
 
-#define FW_VERSION  "0.2.0"
+#define FW_VERSION  "0.2.1"
 
 // Board-Kennung: steckt in jedem Dateinamen des Releases. Die Update-Suche
 // nimmt NUR Dateien mit der eigenen Kennung, damit ein 5" nie die 7"-Firmware
@@ -618,10 +618,12 @@ static void dayUpdate() {
   if (isnan(dayS.eImp) && meter.valid) { dayS.eImp = meter.eImp; dayS.eExp = meter.eExp; changed = true; }
   if (isnan(dayS.eGen) && meter.genValid) { dayS.eGen = meter.eGen; changed = true; }
   if (isnan(dayS.eInv) && !isnan(flow.eInvTotal)) { dayS.eInv = flow.eInvTotal; changed = true; }
-  if (isnan(dayS.cPv) && !isnan(battInfo.cPv)) { dayS.cPv = battInfo.cPv; changed = true; }
+  // Zaehler erst im Laufe des Tages gefunden: Stand des Tagesbeginns um das bisher per
+  // Leistung x Zeit Gezaehlte zurueckrechnen – der Tageswert springt dann nicht auf 0
+  if (isnan(dayS.cPv) && !isnan(battInfo.cPv)) { dayS.cPv = battInfo.cPv - dayS.pvWh; changed = true; }
   if (isnan(dayS.cBattIn) && !isnan(battInfo.cBattIn) && !isnan(battInfo.cBattOut)) {
-    dayS.cBattIn = battInfo.cBattIn;
-    dayS.cBattOut = battInfo.cBattOut;
+    dayS.cBattIn = battInfo.cBattIn - dayS.battInWh;
+    dayS.cBattOut = battInfo.cBattOut - dayS.battOutWh;
     changed = true;
   }
   for (int i = 0; i < MAX_XINV; i++)
@@ -946,16 +948,35 @@ static bool readStorage(const String& host, StorageData& n) {
 // Zaehler des Wechselrichters (in Ws). Statt alles zu parsen, wird der Datenstrom
 // nach den wenigen benoetigten Schluesseln durchsucht – so braucht es fast keinen
 // Speicher. Gibt es die Seite nicht (SnapINverter, aeltere Firmware), bleibt alles NAN.
+// Letzter Abruf von /components/readable – fuer den Hinweis auf PV- und Batterie-Seite
+// (wird nur im Abfrage-Task geschrieben, die Anzeige liest nur)
+struct ReadableDiag {
+  volatile int      code = 0;      // 0 = noch nie abgefragt, 200 = ok, sonst HTTP-Code bzw. < 0 Fehler
+  volatile uint32_t ms = 0;        // Dauer
+  volatile uint32_t bytes = 0;     // gelesene Zeichen
+  volatile bool     cut = false;   // Lesen abgebrochen (Zeit)
+  volatile bool     cnt = false;   // Zaehler gefunden
+};
+static ReadableDiag rdDiag;
+
 static bool readBattInfo(const String& host, BattInfo& n) {
   if (WiFi.status() != WL_CONNECTED || host.length() == 0) return false;
   HTTPClient http;
   http.useHTTP10(true);
-  http.setTimeout(4000);
+  // Der GEN24 baut die Seite (ca. 15 kB) erst zusammen – das dauert bei manchen Geraeten
+  // deutlich laenger als die anderen Abfragen. Laeuft im Hintergrund, die Anzeige wartet nicht.
+  http.setTimeout(12000);
   http.setConnectTimeout(3000);
+  uint32_t tStart = millis();
   if (!http.begin("http://" + host + "/components/readable")) return false;
   int code = http.GET();
+  rdDiag.code = code;
+  rdDiag.bytes = 0;
+  rdDiag.cut = false;
   if (code != 200) {
-    Serial.printf("Fronius /components/readable: HTTP %d\n", code);
+    rdDiag.ms = millis() - tStart;
+    rdDiag.cnt = false;
+    Serial.printf("Fronius /components/readable: HTTP %d nach %lu ms\n", code, (unsigned long)rdDiag.ms);
     http.end();
     return false;
   }
@@ -995,15 +1016,18 @@ static bool readBattInfo(const String& host, BattInfo& n) {
   char num[24];
   int nl = 0;
   WiFiClient* st = http.getStreamPtr();
-  uint32_t t0 = millis(), lastData = millis();
-  while ((http.connected() || st->available()) && millis() - t0 < 8000) {
+  uint32_t t0 = millis(), lastData = millis(), nb = 0;
+  bool cut = false;
+  while (http.connected() || st->available()) {
+    if (millis() - t0 > 20000) { cut = true; break; }
     if (!st->available()) {
-      if (millis() - lastData > 3000) break;
+      if (millis() - lastData > 6000) { cut = true; break; }
       delay(2);
       continue;
     }
     lastData = millis();
     char c = (char)st->read();
+    nb++;
     if (want >= 0) {
       bool digit = c >= '0' && c <= '9';
       if (digit || (nl > 0 && (c == '.' || c == 'e' || c == 'E' || c == '+' || c == '-')) || (nl == 0 && c == '-')) {
@@ -1044,7 +1068,12 @@ static bool readBattInfo(const String& host, BattInfo& n) {
   }
   Serial.printf("Speicher-Typenschild: %.0f Wh, SOC min %.0f / max %.0f %%, SOH %.0f %%\n", n.capWh, n.minSoc,
                 n.maxSoc, n.soh);
-  Serial.printf("Zaehler WR: PV %.0f Wh, Batterie geladen %.0f / entladen %.0f Wh\n", n.cPv, n.cBattIn, n.cBattOut);
+  rdDiag.ms = millis() - tStart;
+  rdDiag.bytes = nb;
+  rdDiag.cut = cut;
+  rdDiag.cnt = !isnan(n.cPv) || !isnan(n.cBattIn);
+  Serial.printf("Zaehler WR: PV %.0f Wh, Batterie geladen %.0f / entladen %.0f Wh (%lu Zeichen, %lu ms%s)\n", n.cPv,
+                n.cBattIn, n.cBattOut, (unsigned long)nb, (unsigned long)rdDiag.ms, cut ? ", abgebrochen" : "");
   return n.valid || !isnan(n.cPv) || !isnan(n.cBattIn) || !isnan(n.phP[0]);
 }
 
@@ -1115,7 +1144,8 @@ static void fetchAll(const String& host, PollResult& r) {
   wasBackup = r.f.backup;
   if (millis() >= nextBattInfoFetch) {
     r.binfOk = readBattInfo(host, r.bi);
-    nextBattInfoFetch = millis() + (r.binfOk ? (r.f.backup ? 10000UL : 60000UL) : 60UL * 60000UL);
+    // ohne Antwort alle 5 min neu (frueher stuendlich – ein langsamer GEN24 fiel so den ganzen Tag aus)
+    nextBattInfoFetch = millis() + (r.binfOk ? (r.f.backup ? 10000UL : 60000UL) : 5UL * 60000UL);
   }
   // weitere Fronius: pro Durchgang nur EINER (reihum), mit kurzen Wartezeiten –
   // die Anzeige bleibt ruhig, auch wenn einer nicht antwortet (dann 1 min Pause)
@@ -2046,6 +2076,17 @@ static String xInvName(int i) {
   return "Wechselrichter " + String(i + 2);
 }
 
+// Warum die Zaehler des Wechselrichters fehlen (kurz, fuer die Hinweiszeile)
+static String readableWhy() {
+  if (rdDiag.code == 0) return "Zähler noch nicht gelesen";
+  if (rdDiag.code == 404) return "Zähler: Seite fehlt (kein GEN24?)";
+  if (rdDiag.code < 0) return "Zähler: keine Antwort (" + fmt(rdDiag.ms / 1000.0f, 1) + " s)";
+  if (rdDiag.code != 200) return "Zähler: HTTP " + String(rdDiag.code);
+  if (rdDiag.cut) return "Zähler: abgebrochen (" + String(rdDiag.bytes / 1000) + " kB, " + fmt(rdDiag.ms / 1000.0f, 1) + " s)";
+  if (!rdDiag.cnt) return "Zähler nicht gefunden (" + String(rdDiag.bytes / 1000) + " kB)";
+  return "Zähler ab nächster Abfrage";
+}
+
 static void drawDetailPv() {
   int nX = xActiveCount();
   int nGen = 0;
@@ -2081,7 +2122,7 @@ static void drawDetailPv() {
   boxNote(R_DR, R_DR.y + R_DR.h - 52,
           today.pvSrc == 2 ? String("Fronius: Zähler des Wechselrichters (PV, alle Strings).")
           : today.pvSrc == 1 ? String("Fronius: Tageswert des Wechselrichters.")
-                             : String("Fronius: Leistung × Zeit, solange das Display läuft."));
+                             : String("Fronius: Leistung × Zeit – " + readableWhy()));
   text("Zähler Wechselrichter heute: " + (isnan(today.invCounter) ? String("--") : fmt(today.invCounter / 1000.0f, 1) + " kWh"),
        R_DR.x + 18, R_DR.y + R_DR.h - 28, C_DIM, ML_DATUM);
 }
@@ -2213,7 +2254,7 @@ static void drawDetailBatt() {
   y = detailEnergy(R_DR, y, "Heute entladen", today.battOut);
   boxNote(R_DR, R_DR.y + R_DR.h - 28, cap <= 0 ? String("Kapazität einstellen: Zahnrad > Fronius")
                    : today.battCnt ? String("Heute: Zähler des Wechselrichters.")
-                                   : String("Heute: Leistung × Zeit, solange das Display läuft."));
+                                   : String("Heute: Leistung × Zeit – " + readableWhy()));
 }
 
 static void drawDetail() {
