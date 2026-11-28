@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Copyright (c) 2026 AlPi-BRV – https://github.com/AlPi-BRV/fronius-display
 #pragma once
 // ---------------------------------------------------------------
 // Display-Unterbau fuer die Elecrow CrowPanels (beide 800 x 480, ESP32-S3 N4R8)

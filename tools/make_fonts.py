@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Copyright (c) 2026 AlPi-BRV – https://github.com/AlPi-BRV/fronius-display
 """Erzeugt die Schriften fuer das Display als VLW-Daten (Graustufen, geglaettet)
 in src/fonts.h. Nur die Zeichen, die das Display wirklich braucht, landen im Flash.
 
