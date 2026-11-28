@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Copyright (c) 2026 AlPi-BRV – https://github.com/AlPi-BRV/fronius-display
 #pragma once
 // ---------------------------------------------------------------
 // Startwerte – normalerweise muss hier NICHTS eingetragen werden.

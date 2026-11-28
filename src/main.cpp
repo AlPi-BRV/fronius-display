@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Copyright (c) 2026 AlPi-BRV – https://github.com/AlPi-BRV/fronius-display
 // Fronius-Display – Elecrow CrowPanel 5" (DIS07050H) und 7" (DIS08070H), jeweils V3.0
 //
 // Liest die Fronius Solar API direkt vom Wechselrichter (getestet: Symo GEN24):
