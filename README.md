@@ -1,6 +1,6 @@
 # Fronius-Display
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![License: PolyForm Noncommercial](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue)](LICENSE)
 [![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-%E2%98%95-yellow)](https://buymeacoffee.com/alpi_brv)
 
 <a href="https://buymeacoffee.com/alpi_brv"><img src="docs/images/coffee.png" alt="Buy me a coffee" width="200"></a>
@@ -246,7 +246,12 @@ Wie beim Pool-Display: Ordner in VS Code mit PlatformIO öffnen, unten die Umgeb
 
 ## Lizenz
 
-MIT – siehe [LICENSE](LICENSE).
+[PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0) – siehe [LICENSE](LICENSE).
+
+- **Privat, zum Basteln, Lernen, für Vereine und gemeinnützige Einrichtungen:** frei nutzbar, veränderbar und weitergebbar – kostenlos.
+- **Kommerzielle Nutzung** (z. B. Verkauf vorgeflashter Displays, Einbau beim Kunden gegen Entgelt, Nutzung in einem Produkt oder einer Dienstleistung) **nur mit meiner schriftlichen Zustimmung.** Anfragen gerne über ein [Issue](https://github.com/AlPi-BRV/fronius-display/issues) oder direkt an mich.
+- Versionen bis einschließlich **v0.2.1** wurden unter der MIT-Lizenz veröffentlicht und bleiben für diese Versionen MIT. Ab der nächsten Version gilt PolyForm Noncommercial.
+
 Verwendete Bibliotheken: [LovyanGFX](https://github.com/lovyan03/LovyanGFX),
 [ArduinoJson](https://github.com/bblanchon/ArduinoJson).
 Schrift: [Inter](https://rsms.me/inter/) (SIL Open Font License).
