@@ -14,7 +14,7 @@ Das Display holt sich die Werte per WLAN direkt vom Wechselrichter (Fronius Sola
 
 💬 **Diskussion:** [Thread im Photovoltaikforum](https://www.photovoltaikforum.com/thread/265604-eigenst%C3%A4ndiges-touch-display-f%C3%BCr-fronius-gen24-open-source-ohne-server/)
 
-> **Status: 0.1.x – erste Testversionen.** Läuft auf dem 5" an einem Symo GEN24 mit
+> **Status: 0.2.x – Testversionen.** Läuft auf dem 5" an einem Symo GEN24 mit
 > BYD-Batterie und zusätzlichem Hoymiles-Wechselrichter.
 
 ## Installation
@@ -77,6 +77,10 @@ des Wechselrichters eintragen, *Speichern*.
   (z. B. GEN24 mit Batterie und Smart Meter, dazu weitere GEN24 oder Symo mit eigenem Datamanager),
   können im Reiter Fronius bis zu 4 weitere per IP eingetragen werden – insgesamt also 5.
   Mehr wird es nicht geben – siehe [Mehrere Fronius-Wechselrichter](#mehrere-fronius-wechselrichter)
+- **Eigene Namen für die Wechselrichter:** z. B. „Garage“ oder „Dach Süd“ statt „Wechselrichter 2“ –
+  per Bildschirmtastatur, höchstens 16 Zeichen; leer lassen = „Wechselrichter 1 … 5“
+- **Info-Seite:** Taste **i** oben rechts zwischen Uhrzeit und WLAN-Symbol – Firmware-Version,
+  Urheber, Lizenz, Projektseite sowie Laufzeit, Display-IP, WLAN-Stärke und freier Speicher
 - **Ausrichtung wählbar:** USB-Anschluss links oder rechts (Drehung um 180°) –
   wirkt sofort, Bild und Touch drehen sich mit
 - **Einrichtung komplett am Display:** WLAN, feste IP oder DHCP, IP des Wechselrichters,
@@ -155,7 +159,8 @@ richtig, auch in der Fronius-App, und das Display braucht nichts weiter. Kosten 
 PV-Erzeugung, rechnet den Hausverbrauch richtig und nimmt ihre Zählerstände für die Tageswerte.
 *Verbindung testen* zeigt je IP, ob sie antwortet, ob es ein GEN24 oder ein Datamanager ist,
 wie viele Wechselrichter dahinter hängen und die aktuelle Leistung. Die PV-Seite zeigt jeden
-Wechselrichter einzeln.
+Wechselrichter einzeln – auf Wunsch mit eigenem Namen (Knopf *Name* neben der IP bzw. für den
+ersten Wechselrichter im Reiter Fronius).
 
 - **Jeder Erzeuger genau einmal** – entweder per Smart Meter **oder** per IP, nie beides,
   sonst zählt er doppelt. Wird der Hausverbrauch rechnerisch mehrere Minuten negativ, erscheint
@@ -186,11 +191,12 @@ Erscheint dort JSON, ist alles bereit.
 - **Kreis antippen** → Details (PV, Verbraucher, Netz mit Phasen L1–L3, Batterie mit Restzeit)
 - **Tageswerte antippen** → Details Verbraucher
 - **Zahnrad** oder Kopfzeile 2 Sekunden halten → Einstellungen
-- Auf einer Detailseite irgendwohin tippen → zurück
+- **i** oben rechts (zwischen Uhrzeit und WLAN-Symbol) → Info-Seite
+- Auf einer Detail- oder der Info-Seite irgendwohin tippen → zurück
 
 | Reiter | Inhalt |
 |---|---|
-| Fronius | IP des Wechselrichters, *Weitere WR* (Haken, dann Seite mit bis zu 4 IPs und eigenem *Verbindung testen*), PV-Leistung (kWp), Batterie (kWh), *Verbindung testen* |
+| Fronius | IP des Wechselrichters, *Weitere WR* (Haken, dann Seite mit bis zu 4 IPs, je einem Knopf *Name* und eigenem *Verbindung testen*), PV-Leistung (kWp), Batterie (kWh), *Verbindung testen*, *Name* des ersten Wechselrichters |
 | WLAN | Netz suchen und wählen, WLAN-Passwort |
 | IP | Automatisch (DHCP) oder feste IP |
 | Anzeige | Ausrichtung (normal / 180° gedreht), Flussrichtung als Pfeile oder laufende Punkte, Netzladung der Batterie Nein/Ja, Ersatzstrom: höchste Last je Phase |
@@ -250,7 +256,7 @@ Wie beim Pool-Display: Ordner in VS Code mit PlatformIO öffnen, unten die Umgeb
 
 - **Privat, zum Basteln, Lernen, für Vereine und gemeinnützige Einrichtungen:** frei nutzbar, veränderbar und weitergebbar – kostenlos.
 - **Kommerzielle Nutzung** (z. B. Verkauf vorgeflashter Displays, Einbau beim Kunden gegen Entgelt, Nutzung in einem Produkt oder einer Dienstleistung) **nur mit meiner schriftlichen Zustimmung.** Anfragen gerne über ein [Issue](https://github.com/AlPi-BRV/fronius-display/issues) oder direkt an mich.
-- Versionen bis einschließlich **v0.2.1** wurden unter der MIT-Lizenz veröffentlicht und bleiben für diese Versionen MIT. Ab der nächsten Version gilt PolyForm Noncommercial.
+- Versionen bis einschließlich **v0.2.1** wurden unter der MIT-Lizenz veröffentlicht und bleiben für diese Versionen MIT. Ab **v0.2.2** gilt PolyForm Noncommercial.
 
 Verwendete Bibliotheken: [LovyanGFX](https://github.com/lovyan03/LovyanGFX),
 [ArduinoJson](https://github.com/bblanchon/ArduinoJson).

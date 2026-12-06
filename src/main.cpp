@@ -8,11 +8,12 @@
 // Startseite: Energiefluss (PV, Verbraucher, Netz, Batterie) und Tageswerte.
 //   - Tipp auf einen Kreis: Details (PV, Verbraucher, Netz mit Phasen, Batterie)
 //   - Zahnrad (oder Kopfzeile 2 s halten): Einstellungen
+//   - i (Kopfzeile rechts): Info-Seite (Version, Lizenz, Geraet)
 //
 // Unterbau (Display, Touch, Einrichtung, Updates) aus dem Violet Pool-Display:
 // https://github.com/AlPi-BRV/violet-display
 //
-// Projekt: https://github.com/AlPi-BRV/fronius-display  (MIT-Lizenz)
+// Projekt: https://github.com/AlPi-BRV/fronius-display  (PolyForm Noncommercial 1.0.0)
 
 #include <Arduino.h>
 #include <Wire.h>
@@ -24,6 +25,7 @@
 #include <ArduinoJson.h>
 #include <esp_ota_ops.h>
 #include <esp_heap_caps.h>
+#include <esp_timer.h>
 #include <time.h>
 #include "config.h"
 #define LGFX_USE_V1
@@ -31,7 +33,7 @@
 #include "display_rgb.h"
 #include "fonts.h"
 
-#define FW_VERSION  "0.2.1"
+#define FW_VERSION  "0.2.2"
 
 // Board-Kennung: steckt in jedem Dateinamen des Releases. Die Update-Suche
 // nimmt NUR Dateien mit der eigenen Kennung, damit ein 5" nie die 7"-Firmware
@@ -180,6 +182,9 @@ static String   froniusHost = FRONIUS_HOST;
 static const int MAX_XINV = 4;
 static bool     xInvOn = false;            // Haken "Weitere Wechselrichter"
 static String   xHost[MAX_XINV];           // IPs (leer = Platz frei); bleiben auch bei "aus" gespeichert
+// Eigene Namen: 0 = Wechselrichter 1, 1..4 = weitere WR (leer = "Wechselrichter n")
+static const int NAME_MAX = 16;            // Zeichen
+static String   invName[1 + MAX_XINV];
 static bool xActive(int i) { return xInvOn && xHost[i].length() > 0; }
 static int xActiveCount() { int n = 0; for (int i = 0; i < MAX_XINV; i++) if (xActive(i)) n++; return n; }
 static String   wifiSsid   = WIFI_SSID;
@@ -219,6 +224,7 @@ static void loadSettings() {
   froniusHost = prefs.getString("host", froniusHost);
   xInvOn     = prefs.getBool("xinv", false);
   for (int i = 0; i < MAX_XINV; i++) xHost[i] = prefs.getString(("xh" + String(i)).c_str(), "");
+  for (int i = 0; i <= MAX_XINV; i++) invName[i] = prefs.getString(("wn" + String(i)).c_str(), "");
   String oldHost2 = prefs.isKey("host2") ? prefs.getString("host2", "") : String();
   wifiSsid  = prefs.getString("ssid", wifiSsid);
   wifiPass   = prefs.getString("wpass", wifiPass);
@@ -667,7 +673,7 @@ static void dayUpdate() {
 // ---------------------------------------------------------------
 // Bildschirme und Bedienung
 // ---------------------------------------------------------------
-enum Screen { SCR_FLOW, SCR_DETAIL, SCR_SETTINGS };
+enum Screen { SCR_FLOW, SCR_DETAIL, SCR_SETTINGS, SCR_INFO };
 static Screen   screen = SCR_FLOW;
 enum Node { N_PV = 0, N_LOAD = 1, N_GRID = 2, N_BATT = 3 };
 static int      detailSel = N_PV;
@@ -1479,6 +1485,10 @@ static bool hit(const Rect& r, int px, int py) {
 static const Rect R_HEADER = { 0, 0, 800, HEAD };
 static const Rect R_GEAR   = { 112, 0, 60, HEAD };
 static const Rect R_BACK   = { 800 - M - 170, 5, 170, HEAD - 8 };
+// Kopfzeile rechts: Uhrzeit | i (Info) | WLAN
+static const int WIFI_X = 800 - M - 20;
+static const int INFO_X = WIFI_X - 44;
+static const Rect R_INFO   = { INFO_X - 26, 0, 52, HEAD };
 static const Rect R_YES    = { 140, 270, 240, 80 };
 static const Rect R_NO     = { 420, 270, 240, 80 };
 
@@ -1538,6 +1548,14 @@ static void drawGear(int cx, int cy, uint16_t col, uint16_t hole) {
   }
   canvas.fillSmoothCircle(cx, cy, 13, col);
   canvas.fillSmoothCircle(cx, cy, 5, hole);
+}
+
+// Info-Taste: Ring mit "i"
+static void drawInfoIcon(int cx, int cy, uint16_t col, uint16_t bg) {
+  canvas.fillSmoothCircle(cx, cy, 13, col);
+  canvas.fillSmoothCircle(cx, cy, 11, bg);
+  canvas.fillSmoothCircle(cx, cy - 6, 2, col);
+  canvas.fillRect(cx - 1, cy - 2, 3, 10, col);
 }
 
 static void drawWifi(int cx, int cy, int bars) {
@@ -1971,9 +1989,9 @@ static void drawFlowHeader() {
   text("Fronius", M + 6, HEAD / 2, C_SUN, ML_DATUM);
   drawGear(R_GEAR.x + R_GEAR.w / 2, HEAD / 2, C_DIM, C_BG);
 
-  int wx = 800 - M - 20;
-  drawWifi(wx, HEAD / 2 + 12, wifiBars());
-  int xr = wx - 34;
+  drawWifi(WIFI_X, HEAD / 2 + 12, wifiBars());
+  drawInfoIcon(INFO_X, HEAD / 2, C_DIM, C_BG);
+  int xr = INFO_X - 25;
   String uz = uhrzeit();
   useFont(fT);
   if (millis() < toastUntil) {
@@ -2072,10 +2090,16 @@ static void boxTitle(const Rect& b, const char* t, uint16_t col) {
 static const Rect R_DL = { M, HEAD + 10, 385, 480 - HEAD - 20 };
 static const Rect R_DR = { M + 395, HEAD + 10, 385, 480 - HEAD - 20 };
 
-// Name eines weiteren Fronius auf der PV-Seite: Wechselrichter 2 ... 5
+// Name eines weiteren Fronius auf der PV-Seite: eigener Name, sonst Wechselrichter 2 ... 5
 static String xInvName(int i) {
-  if (xinv[i].nInv > 1) return "WR " + String(i + 2) + " (" + String(xinv[i].nInv) + " Stück)";
-  return "Wechselrichter " + String(i + 2);
+  const String& n = invName[i + 1];
+  if (xinv[i].nInv > 1) return (n.length() ? n : "WR " + String(i + 2)) + " (" + String(xinv[i].nInv) + " Stück)";
+  return n.length() ? n : "Wechselrichter " + String(i + 2);
+}
+// Name des ersten Wechselrichters; ohne eigenen Namen je nach Platz kurz oder lang
+static String inv1Name(const char* single) {
+  if (invName[0].length()) return invName[0];
+  return xActiveCount() ? String("Wechselrichter 1") : String(single);
 }
 
 // Warum die Zaehler des Wechselrichters fehlen (kurz, fuer die Hinweiszeile)
@@ -2097,7 +2121,7 @@ static void drawDetailPv() {
   int y = R_DL.y + 76;
   bool showKwp = pvMaxW && 1 + nGen + nX + 1 + 2 <= 9;    // sehr viele Quellen: Anlage/Auslastung weglassen
   detailCompact(1 + nGen + nX + 1 + (showKwp ? 2 : 0), y, R_DL.y + R_DL.h - 26);
-  y = detailPower(R_DL, y, nX ? "Wechselrichter 1" : "Fronius Wechselrichter", flow.pPv);
+  y = detailPower(R_DL, y, inv1Name("Fronius Wechselrichter"), flow.pPv);
   for (int i = 0; i < flow.nSec; i++)
     if (flow.sec[i].gen) y = detailPower(R_DL, y, flow.sec[i].label, fabsf(flow.sec[i].p));
   for (int i = 0; i < MAX_XINV; i++)
@@ -2112,21 +2136,18 @@ static void drawDetailPv() {
 
   boxTitle(R_DR, "Heute", C_SUN);
   y = R_DR.y + 76;
-  detailCompact(1 + nX + (meter.genValid ? 1 : 0) + 1, y, R_DR.y + R_DR.h - 104);
-  y = detailEnergy(R_DR, y, nX ? "Wechselrichter 1" : "Fronius", today.pvFr);
+  detailCompact(1 + nX + (meter.genValid ? 1 : 0) + 1, y, R_DR.y + R_DR.h - 80);
+  y = detailEnergy(R_DR, y, inv1Name("Fronius"), today.pvFr);
   for (int i = 0; i < MAX_XINV; i++)
     if (xActive(i)) y = detailEnergy(R_DR, y, xInvName(i), today.pvX[i]);
   if (meter.genValid)
     y = detailEnergy(R_DR, y, nX ? "Weitere (Smart Meter)" : "Weitere Wechselrichter", today.pvGen - today.pvXSum);
   y = detailEnergy(R_DR, y, "Gesamt", today.pv);
   detailStep = 52;
-  useFont(fXS);
-  boxNote(R_DR, R_DR.y + R_DR.h - 52,
+  boxNote(R_DR, R_DR.y + R_DR.h - 28,
           today.pvSrc == 2 ? String("Fronius: Zähler des Wechselrichters (PV, alle Strings).")
           : today.pvSrc == 1 ? String("Fronius: Tageswert des Wechselrichters.")
                              : String("Fronius: Leistung × Zeit – " + readableWhy()));
-  text("Zähler Wechselrichter heute: " + (isnan(today.invCounter) ? String("--") : fmt(today.invCounter / 1000.0f, 1) + " kWh"),
-       R_DR.x + 18, R_DR.y + R_DR.h - 28, C_DIM, ML_DATUM);
 }
 
 static void drawDetailLoad() {
@@ -2259,6 +2280,66 @@ static void drawDetailBatt() {
                                    : String("Heute: Leistung × Zeit – " + readableWhy()));
 }
 
+// ---------------------------------------------------------------
+// Info-Seite (Taste i in der Kopfzeile): Version, Urheber, Lizenz, Geraet
+// ---------------------------------------------------------------
+static String laufzeitText() {
+  uint32_t m = (uint32_t)(esp_timer_get_time() / 60000000ULL);
+  uint32_t d = m / 1440, h = (m / 60) % 24, mi = m % 60;
+  char buf[24];
+  if (d) snprintf(buf, sizeof(buf), "%u T %u:%02u h", (unsigned)d, (unsigned)h, (unsigned)mi);
+  else snprintf(buf, sizeof(buf), "%u:%02u h", (unsigned)h, (unsigned)mi);
+  return String(buf);
+}
+
+// Zeile: Name links, Wert rechts – Wert so gross, wie er neben den Namen passt
+static int infoRow(const Rect& b, int y, const String& name, const String& val, uint16_t valCol = C_TEXT) {
+  useFont(fS);
+  int wn = canvas.textWidth(name);
+  text(name, b.x + 18, y, C_DIM, ML_DATUM);
+  fitFont(val, b.w - 36 - wn - 16, &fB, &fT, &fS);
+  text(val, b.x + b.w - 18, y, valCol, MR_DATUM);
+  return y + 52;
+}
+
+static void infoLine(const Rect& b, int y, const String& s, uint16_t col) {
+  fitFont(s, b.w - 30, &fS, &fXS);
+  text(s, b.x + 18, y, col, ML_DATUM);
+}
+
+static void drawInfo() {
+  pageHeader("Info", C_TEXT);
+  boxTitle(R_DL, "Fronius-Display", C_SUN);
+  int y = R_DL.y + 76;
+  y = infoRow(R_DL, y, "Version", FW_VERSION);
+  y = infoRow(R_DL, y, "CrowPanel", BOARD_NAME);
+  if (updateVersion.length()) y = infoRow(R_DL, y, "Update verfügbar", updateVersion, C_ACC_ORG);
+  canvas.drawFastHLine(R_DL.x + 18, y - 26, R_DL.w - 36, C_BTN);
+  y += 2;
+  infoLine(R_DL, y, "© 2026 Alexander Pietz (AlPi-BRV)", C_TEXT);
+  y += 40;
+  infoLine(R_DL, y, "Lizenz PolyForm Noncommercial", C_TEXT);
+  y += 28;
+  infoLine(R_DL, y, "1.0.0 – private Nutzung frei,", C_DIM);
+  y += 26;
+  infoLine(R_DL, y, "kommerziell nur mit Zustimmung", C_DIM);
+  y += 40;
+  infoLine(R_DL, y, "github.com/AlPi-BRV/fronius-display", C_ACC_BLUE);
+
+  boxTitle(R_DR, "Gerät", C_ACC_BLUE);
+  y = R_DR.y + 76;
+  bool wl = WiFi.status() == WL_CONNECTED;
+  y = infoRow(R_DR, y, "Laufzeit", laufzeitText());
+  y = infoRow(R_DR, y, "Display-IP", wl ? WiFi.localIP().toString() : String("--"));
+  y = infoRow(R_DR, y, "WLAN", wl ? String(WiFi.RSSI()) + " dBm" : String("nicht verbunden"),
+              wl ? C_TEXT : C_ACC_ORG);
+  y = infoRow(R_DR, y, "Wechselrichter", froniusHost.length() ? froniusHost : String("--"));
+  if (xActiveCount()) y = infoRow(R_DR, y, "Weitere WR", String(xActiveCount()));
+  y = infoRow(R_DR, y, "Freier Speicher",
+              String((unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024)) + " kB");
+  boxNote(R_DR, R_DR.y + R_DR.h - 28, "Tippen: zurück zum Energiefluss");
+}
+
 static void drawDetail() {
   pageHeader(DETAIL_TITLE[detailSel], DETAIL_COL[detailSel]);
   switch (detailSel) {
@@ -2274,9 +2355,11 @@ static void drawDetail() {
 // ---------------------------------------------------------------
 // Felder: 0 IP Wechselrichter, 1 PV-Leistung kWp, 2 Batterie kWh,
 //         3 WLAN, 4 WLAN-Passwort, 5 feste IP, 6 Subnetz, 7 Gateway, 8 DNS,
-//         9..12 IP weitere Wechselrichter (Seite "Weitere Wechselrichter")
+//         9..12 IP weitere Wechselrichter (Seite "Weitere Wechselrichter"),
+//         13..17 Namen der Wechselrichter 1..5 (Seite "Name", Tastatur)
 static const int XF0 = 9;               // erstes Feld der weiteren WR
-static const int NF = XF0 + MAX_XINV;
+static const int NAMEF0 = XF0 + MAX_XINV;   // erstes Namensfeld (Wechselrichter 1)
+static const int NF = NAMEF0 + 1 + MAX_XINV;
 static String   edVal[NF];
 static int      edField = 0;
 static int      edTab = 0;
@@ -2290,6 +2373,7 @@ static bool     edXOn = false;
 static bool     picPage = false;
 static bool     nightPage = false;
 static bool     xinvPage = false;       // Seite "Weitere Wechselrichter"
+static int      namePage = -1;          // Seite "Name": 0 = Wechselrichter 1, 1..4 = weitere (-1 = zu)
 static String   xTest[MAX_XINV];        // Ergebnis "Verbindung testen" je Feld (leer = noch nicht getestet)
 enum KbLayer { KB_LOWER, KB_UPPER, KB_SYM };
 static KbLayer  kbLayer = KB_LOWER;
@@ -2302,7 +2386,8 @@ static int    scanRssi[8];
 static const char* const FIELD_LABEL[NF] = { "IP Wechselrichter", "PV-Leistung kWp", "Batterie kWh", "WLAN",
                                              "WLAN-Passwort", "IP-Adresse", "Subnetz", "Gateway", "DNS",
                                              "Wechselrichter 2", "Wechselrichter 3", "Wechselrichter 4",
-                                             "Wechselrichter 5" };
+                                             "Wechselrichter 5", "Name WR 1", "Name WR 2", "Name WR 3",
+                                             "Name WR 4", "Name WR 5" };
 // Reiter Fronius: Felder in dieser Reihenfolge (-1 = Zeile "Weitere WR" mit Haken und Knopf)
 static const int FRO_FIELDS[4] = { 0, -1, 1, 2 };
 static const int NTAB = 5;
@@ -2319,7 +2404,7 @@ static const Rect R_SAVE   = { 800 - M - 140, 5, 140, HEAD - 8 };
 
 static bool isPassField(int i) { return i == 4; }
 static bool hasSideBtn(int i) { return i == 3 || i == 4; }
-static bool isPadField(int i) { return i <= 2 || i >= 5; }
+static bool isPadField(int i) { return i <= 2 || (i >= 5 && i < NAMEF0); }
 
 // Reiter WLAN: Felder 3 und 4 mit Tastatur
 static Rect fieldRect(int i) {
@@ -2335,6 +2420,11 @@ static Rect sideBtn(int i) {
 // Reiter Fronius und IP: links Felder, rechts Ziffernblock (froField: Zeile 0..3)
 static Rect froField(int row) { return { M + 170, HEAD + 12 + row * 60, 300, 48 }; }
 static const Rect R_TEST = { M, HEAD + 12 + 4 * 60, 470, 52 };
+static const Rect R_TEST1 = { M, HEAD + 12 + 4 * 60, 300, 52 };      // Reiter Fronius: Test ...
+static const Rect R_NAME1 = { M + 310, HEAD + 12 + 4 * 60, 160, 52 }; // ... und Name von WR 1
+// Seite "Weitere Wechselrichter": je Zeile IP-Feld und Knopf "Name"
+static Rect xField(int k)   { return { M + 70, HEAD + 12 + k * 60, 240, 48 }; }
+static Rect xNameBtn(int k) { return { M + 320, HEAD + 12 + k * 60, 150, 48 }; }
 static const Rect R_XCHK = { M + 170, HEAD + 12 + 60, 110, 48 };      // Haken "Weitere WR" ein/aus
 static const Rect R_XBTN = { M + 290, HEAD + 12 + 60, 180, 48 };      // -> Seite mit den IPs
 static const Rect R_IP_AUTO = { M, HEAD + 10, 225, 56 };
@@ -2457,8 +2547,10 @@ static void openSettings(int tab) {
   edVal[7] = ipGw;
   edVal[8] = ipDns;
   for (int i = 0; i < MAX_XINV; i++) { edVal[XF0 + i] = xHost[i]; xTest[i] = ""; }
+  for (int i = 0; i <= MAX_XINV; i++) edVal[NAMEF0 + i] = invName[i];
   edXOn = xInvOn;
   xinvPage = false;
+  namePage = -1;
   edIpFixed = ipFixed;
   edPoll = pollMs;
   edAnim = animOn;
@@ -2753,6 +2845,69 @@ static void drawCheck(const Rect& r, bool on) {
   text(on ? "Ein" : "Aus", bx + 40, r.y + r.h / 2, on ? C_TEXT : C_DIM, ML_DATUM);
 }
 
+static void keyInput(const String& t);
+
+// Knopf "Name": zeigt den eigenen Namen, sonst "Name ..."
+static void nameButton(const Rect& r, int idx) {
+  const String& n = edVal[NAMEF0 + idx];
+  canvas.fillSmoothRoundRect(r.x, r.y, r.w, r.h, 12, C_BTN);
+  String t = n.length() ? n : String("Name ...");
+  fitFont(t, r.w - 12, &fT, &fS, &fXS);
+  while (t.length() > 1 && canvas.textWidth(t) > r.w - 12) {     // sehr lang: hinten kuerzen
+    t.remove(t.length() - 1);
+    while (t.length() && ((uint8_t)t[t.length() - 1] & 0xC0) == 0x80) t.remove(t.length() - 1);
+  }
+  text(t, r.x + r.w / 2, r.y + r.h / 2, n.length() ? C_TEXT : C_DIM, MC_DATUM);
+}
+
+// Anzahl Zeichen (UTF-8: Folgebytes nicht mitzaehlen)
+static int charCount(const String& s) {
+  int n = 0;
+  for (size_t i = 0; i < s.length(); i++) if (((uint8_t)s[i] & 0xC0) != 0x80) n++;
+  return n;
+}
+
+// Seite "Name": eigener Name fuer einen Wechselrichter, Bildschirmtastatur wie beim WLAN
+static void drawNamePage() {
+  int f = NAMEF0 + namePage;
+  useFont(fT);
+  text("Name Wechselrichter " + String(namePage + 1), M + 6, HEAD / 2, C_TEXT, ML_DATUM);
+  button(R_SAVE, "Fertig", false, C_BTN, C_ACC_GRN, true);
+  Rect r = { FX, FY0, 800 - M - FX, FH };
+  useFont(fS);
+  text("Name", M + 6, r.y + r.h / 2, C_ACC_GRN, ML_DATUM);
+  drawField(r, f, true);
+  String ip = namePage == 0 ? edVal[0] : edVal[XF0 + namePage - 1];
+  useFont(fS);
+  text("Leer lassen = \"Wechselrichter " + String(namePage + 1) + "\"   –   höchstens " + String(NAME_MAX) +
+           " Zeichen (" + String(charCount(edVal[f])) + ")",
+       M + 6, FY0 + (FH + FG) + FH / 2, C_DIM, ML_DATUM);
+  if (ip.length()) text("IP " + ip, M + 6, FY0 + 2 * (FH + FG) + FH / 2, C_DIM, ML_DATUM);
+  drawKeyboard();
+}
+
+static void nameTap(int x, int y) {
+  if (hit(R_SAVE, x, y)) {
+    int idx = namePage;
+    edVal[NAMEF0 + idx].trim();
+    namePage = -1;
+    kbLayer = KB_LOWER;
+    edField = idx == 0 ? 0 : XF0 + idx - 1;   // zurueck: Reiter Fronius bzw. Seite "Weitere WR"
+    return;
+  }
+  for (int r = 0; r < 5; r++) {
+    for (int i = 0;; i++) {
+      Rect k;
+      String t;
+      if (!kbKey(r, i, k, t)) break;
+      if (!hit(k, x, y)) continue;
+      bool ctrl = t == "#SHIFT" || t == "#SYM" || t == "#ABC" || t == "#BS";
+      if (ctrl || charCount(edVal[edField]) < NAME_MAX) keyInput(t);
+      return;
+    }
+  }
+}
+
 // Seite "Weitere Wechselrichter": bis zu 4 IPs, Verbindung testen, Ziffernblock
 static void drawXInv() {
   useFont(fT);
@@ -2760,10 +2915,11 @@ static void drawXInv() {
   button(R_SAVE, "Fertig", false, C_BTN, C_ACC_GRN, true);
   for (int k = 0; k < MAX_XINV; k++) {
     int i = XF0 + k;
-    Rect r = froField(k);
-    fitFont(FIELD_LABEL[i], r.x - M - 10, &fS, &fXS);
-    text(FIELD_LABEL[i], M + 4, r.y + r.h / 2, i == edField ? C_ACC_GRN : C_DIM, ML_DATUM);
+    Rect r = xField(k);
+    useFont(fS);
+    text("WR " + String(k + 2), M + 4, r.y + r.h / 2, i == edField ? C_ACC_GRN : C_DIM, ML_DATUM);
     drawField(r, i, i == edField);
+    nameButton(xNameBtn(k), k + 1);
   }
   button(R_TEST, "Verbindung testen", false);
   useFont(fXS);
@@ -2773,7 +2929,8 @@ static void drawXInv() {
   if (tested) {
     for (int k = 0; k < MAX_XINV; k++) {
       if (!edVal[XF0 + k].length()) continue;
-      String t = "WR " + String(k + 2) + ": " + (xTest[k].length() ? xTest[k] : String("--"));
+      String nm = edVal[NAMEF0 + k + 1].length() ? edVal[NAMEF0 + k + 1] : "WR " + String(k + 2);
+      String t = nm + ": " + (xTest[k].length() ? xTest[k] : String("--"));
       fitFont(t, PAD_X - M - 14, &fXS);
       text(t, M + 4, y, xTest[k].startsWith("ok") && xTest[k].indexOf('!') < 0 ? C_ACC_GRN : C_ACC_ORG, ML_DATUM);
       y += 22;
@@ -2792,8 +2949,10 @@ static void keyInput(const String& t);
 
 static void xinvTap(int x, int y) {
   if (hit(R_SAVE, x, y)) { xinvPage = false; edField = 0; return; }
-  for (int k = 0; k < MAX_XINV; k++)
-    if (hit(froField(k), x, y)) { edField = XF0 + k; return; }
+  for (int k = 0; k < MAX_XINV; k++) {
+    if (hit(xField(k), x, y)) { edField = XF0 + k; return; }
+    if (hit(xNameBtn(k), x, y)) { namePage = k + 1; edField = NAMEF0 + k + 1; kbLayer = KB_LOWER; return; }
+  }
   if (hit(R_TEST, x, y)) {
     showMessage("Prüfe weitere Wechselrichter ...");
     int n = 0;
@@ -2806,7 +2965,7 @@ static void xinvTap(int x, int y) {
   }
   for (int i = 0; i < 12; i++) {
     if (hit(padKey(i), x, y)) {
-      if (edField >= XF0 && edField < NF && (edVal[edField].length() < 15 || i == 11)) {
+      if (edField >= XF0 && edField < NAMEF0 && (edVal[edField].length() < 15 || i == 11)) {
         keyInput(PAD_KEYS[i]);
         xTest[edField - XF0] = "";
       }
@@ -2818,6 +2977,7 @@ static void xinvTap(int x, int y) {
 static void drawSettingsBody() {
   if (picPage) { drawPicture(); return; }
   if (nightPage) { drawNight(); return; }
+  if (namePage >= 0) { drawNamePage(); return; }
   if (xinvPage) { drawXInv(); return; }
   if (wifiList) { drawWifiList(); return; }
   for (int i = 0; i < NTAB; i++) button(tabRect(i), TAB_NAME[i], edTab == i, C_BTN, C_TEXT, true);
@@ -2842,7 +3002,8 @@ static void drawSettingsBody() {
       text(FIELD_LABEL[i], M + 4, r.y + r.h / 2, i == edField ? C_ACC_GRN : C_DIM, ML_DATUM);
       drawField(r, i, i == edField);
     }
-    button(R_TEST, "Verbindung testen", false);
+    button(R_TEST1, "Verbindung testen", false);
+    nameButton(R_NAME1, 0);
     useFont(fXS);
     int y = R_TEST.y + R_TEST.h + 20;
     text("Weitere WR: bis zu 4 Fronius ohne eigenen Smart Meter", M + 4, y, C_DIM, ML_DATUM);
@@ -3038,6 +3199,7 @@ static void saveSettings() {
   froniusHost = edVal[0];
   xInvOn = edXOn;
   for (int k = 0; k < MAX_XINV; k++) xHost[k] = edVal[XF0 + k];
+  for (int k = 0; k <= MAX_XINV; k++) invName[k] = edVal[NAMEF0 + k];
   if (dataMx) xSemaphoreGive(dataMx);
   pvMaxW = pv;
   battWh = bat;
@@ -3057,6 +3219,7 @@ static void saveSettings() {
   prefs.putString("host", froniusHost);
   prefs.putBool("xinv", xInvOn);
   for (int k = 0; k < MAX_XINV; k++) prefs.putString(("xh" + String(k)).c_str(), xHost[k]);
+  for (int k = 0; k <= MAX_XINV; k++) prefs.putString(("wn" + String(k)).c_str(), invName[k]);
   prefs.putUInt("pvmax", pvMaxW);
   prefs.putUInt("battwh", battWh);
   prefs.putString("ssid", wifiSsid);
@@ -3199,6 +3362,7 @@ static void settingsTap(int x, int y) {
   needRedraw = true;
   if (picPage) { pictureTap(x, y); return; }
   if (nightPage) { nightTap(x, y); return; }
+  if (namePage >= 0) { nameTap(x, y); return; }
   if (xinvPage) { xinvTap(x, y); return; }
   if (wifiList) {
     if (hit(R_SAVE, x, y)) { wifiList = false; return; }
@@ -3229,7 +3393,8 @@ static void settingsTap(int x, int y) {
       if (hit(R_XBTN, x, y)) { if (edXOn) { xinvPage = true; edField = XF0; } else toast("Erst den Haken setzen", C_ACC_ORG); return; }
       for (int row = 0; row < 4; row++)
         if (FRO_FIELDS[row] >= 0 && hit(froField(row), x, y)) { edField = FRO_FIELDS[row]; return; }
-      if (hit(R_TEST, x, y)) { testConnection(); return; }
+      if (hit(R_TEST1, x, y)) { testConnection(); return; }
+      if (hit(R_NAME1, x, y)) { namePage = 0; edField = NAMEF0; kbLayer = KB_LOWER; return; }
     }
     for (int i = 0; i < 12; i++) {
       if (hit(padKey(i), x, y)) {
@@ -3323,6 +3488,8 @@ static void draw() {
     }
   } else if (screen == SCR_DETAIL) {
     drawDetail();
+  } else if (screen == SCR_INFO) {
+    drawInfo();
   } else {
     drawSettings();
   }
@@ -3414,12 +3581,14 @@ static void onTap(int x, int y) {
   switch (screen) {
     case SCR_SETTINGS: settingsTap(x, y); return;
     case SCR_DETAIL:              // Tipp irgendwohin: zurueck zum Energiefluss
+    case SCR_INFO:
       screen = SCR_FLOW;
       needRedraw = true;
       return;
     default: break;
   }
   if (hit(R_GEAR, x, y)) { openSettings(netError() == NE_WIFI ? 1 : 0); return; }
+  if (hit(R_INFO, x, y)) { screen = SCR_INFO; needRedraw = true; return; }
   if (netError() != NE_NONE) return;   // Fehlerbild: nichts weiter bedienbar
   int n = nodeAt(x, y);
   if (n >= 0) {
@@ -3588,7 +3757,7 @@ void loop() {
 
   // Kopfzeile (Uhrzeit, WLAN) regelmaessig auffrischen
   static uint32_t lastHdr = 0;
-  if (screen == SCR_FLOW && millis() - lastHdr > 15000) {
+  if ((screen == SCR_FLOW || screen == SCR_INFO) && millis() - lastHdr > 15000) {
     lastHdr = millis();
     needRedraw = true;
   }
