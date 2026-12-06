@@ -438,7 +438,7 @@ static void sdFormatAction() {
   showMessage("Prüfe SD-Karte ...");
   if (sdOk) { toast("Karte ist lesbar – nicht formatiert", C_ACC_ORG, 6000); return; }
   if (sdMount()) { toast("Karte ist lesbar – nicht formatiert, jetzt eingebunden", C_ACC_GRN, 6000); return; }
-  showMessage("Formatiere SD-Karte (FAT32) ... bitte warten, bis zu 1 Minute");
+  showMessage("Formatiere SD-Karte (FAT32) ...", "bitte warten");
   uint32_t t0 = millis();
   SPI.begin(SD_PIN_SCK, SD_PIN_MISO, SD_PIN_MOSI, SD_PIN_CS);
   bool ok = SD.begin(SD_PIN_CS, SPI, 16000000, "/sd", 5, true) && SD.cardType() != CARD_NONE;

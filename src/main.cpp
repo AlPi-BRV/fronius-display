@@ -1617,11 +1617,15 @@ static void drawDialog() {
   button(R_NO, "Abbrechen", false);
 }
 
-static void showMessage(const String& s) {
+static void showMessage(const String& s, const String& s2 = String()) {
   baseValid = false;
   canvas.fillScreen(C_BG);
   fitFont(s, 760, &fB, &fT);
-  text(s, 400, 240, C_TEXT, MC_DATUM);
+  text(s, 400, s2.length() ? 220 : 240, C_TEXT, MC_DATUM);
+  if (s2.length()) {
+    fitFont(s2, 760, &fT, &fS);
+    text(s2, 400, 268, C_DIM, MC_DATUM);
+  }
   pushAll();
 }
 
