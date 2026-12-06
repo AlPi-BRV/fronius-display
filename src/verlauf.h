@@ -820,15 +820,19 @@ static void drawHistDay(int& peakW, int& peakMin) {
     int yLd = py1 - (int)lroundf((py1 - py0) * fminf(sl / n / 1000.0f / vmax, 1.0f));
     if (yPv < py1) canvas.drawFastVLine(X, yPv, py1 - yPv, fill);
     if (prevPv >= 0) canvas.drawLine(X - 1, prevPv, X, yPv, C_SUN);
+    else canvas.fillRect(X, yPv - 1, 2, 3, C_SUN);              // erster Punkt nach Luecke: sichtbar machen
     if (prevLd >= 0) {
       canvas.drawLine(X - 1, prevLd, X, yLd, C_ACC_BLUE);
       canvas.drawLine(X - 1, prevLd - 1, X, yLd - 1, C_ACC_BLUE);
+    } else {
+      canvas.fillRect(X, yLd - 2, 3, 4, C_ACC_BLUE);
     }
     prevPv = yPv;
     prevLd = yLd;
     if (ns) {
       int yS = py1 - (int)lroundf((py1 - py0) * (ss / ns) / 100.0f);
       if (prevSoc >= 0) canvas.drawLine(X - 1, prevSoc, X, yS, C_ACC_GRN);
+      else canvas.fillRect(X, yS - 1, 2, 3, C_ACC_GRN);
       prevSoc = yS;
     } else prevSoc = -1;
   }
@@ -1165,7 +1169,7 @@ static void sdPageTap(int x, int y) {
   }
   if (hit(R_SDACT, x, y)) {
     if (sdOk) askConfirm(A_HISTDEL, "Verlauf auf der SD-Karte löschen?", "Alle gespeicherten Tage und Minutenwerte – Testdaten bleiben.");
-    else askConfirm(A_SDFORMAT, "SD-Karte formatieren (FAT32)?", "ALLE Daten auf der Karte werden gelöscht. Dauert bis zu 1 Minute.");
+    else askConfirm(A_SDFORMAT, "SD-Karte formatieren (FAT32)?", "ALLE Daten auf der Karte werden gelöscht. Dauert nur wenige Sekunden.");
     return;
   }
   if (hit(R_SDTMAKE, x, y)) {

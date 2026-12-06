@@ -1599,7 +1599,20 @@ static void drawDialog() {
   fitFont(confirmL1, 540, &fB, &fT);
   text(confirmL1, 400, 160, C_TEXT, MC_DATUM);
   fitFont(confirmL2, 540, &fB, &fT, &fS);
-  text(confirmL2, 400, 205, C_TEXT, MC_DATUM);
+  if (canvas.textWidth(confirmL2) <= 540) {
+    text(confirmL2, 400, 205, C_TEXT, MC_DATUM);
+  } else {                                     // zu lang: an der Leerstelle nahe der Mitte umbrechen
+    int mid = confirmL2.length() / 2, cut = -1;
+    for (int d = 0; d < mid && cut < 0; d++) {
+      if (confirmL2[mid + d] == ' ') cut = mid + d;
+      else if (confirmL2[mid - d] == ' ') cut = mid - d;
+    }
+    String a = cut > 0 ? confirmL2.substring(0, cut) : confirmL2;
+    String b = cut > 0 ? confirmL2.substring(cut + 1) : String();
+    fitFont(a.length() > b.length() ? a : b, 540, &fT, &fS, &fXS);
+    text(a, 400, 195, C_TEXT, MC_DATUM);
+    text(b, 400, 225, C_TEXT, MC_DATUM);
+  }
   button(R_YES, "Ja", false, C_BTN_RED);
   button(R_NO, "Abbrechen", false);
 }
