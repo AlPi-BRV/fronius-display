@@ -1039,7 +1039,6 @@ static void histTap(int x, int y) {
 // ---------------------------------------------------------------
 // Einstellungen > System > SD-Karte
 // ---------------------------------------------------------------
-static bool sdPage = false;
 static const Rect R_SDMOUNT = { 250, HEAD + 150, 265, 56 };
 static const Rect R_SDTMAKE = { 250, HEAD + 236, 265, 56 };
 static const Rect R_SDTDEL  = { 525, HEAD + 236, 265, 56 };

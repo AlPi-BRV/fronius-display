@@ -2394,6 +2394,7 @@ static bool     edXOn = false;
 static bool     picPage = false;
 static bool     nightPage = false;
 static bool     xinvPage = false;       // Seite "Weitere Wechselrichter"
+static bool     sdPage = false;         // Seite "SD-Karte" (verlauf.h)
 static int      namePage = -1;          // Seite "Name": 0 = Wechselrichter 1, 1..4 = weitere (-1 = zu)
 static String   xTest[MAX_XINV];        // Ergebnis "Verbindung testen" je Feld (leer = noch nicht getestet)
 enum KbLayer { KB_LOWER, KB_UPPER, KB_SYM };
