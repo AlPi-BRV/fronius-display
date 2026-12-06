@@ -183,7 +183,7 @@ static const int MAX_XINV = 4;
 static bool     xInvOn = false;            // Haken "Weitere Wechselrichter"
 static String   xHost[MAX_XINV];           // IPs (leer = Platz frei); bleiben auch bei "aus" gespeichert
 // Eigene Namen: 0 = Wechselrichter 1, 1..4 = weitere WR (leer = "Wechselrichter n")
-static const int NAME_MAX = 16;            // Zeichen
+static const int INV_NAME_MAX = 16;            // Zeichen
 static String   invName[1 + MAX_XINV];
 static bool xActive(int i) { return xInvOn && xHost[i].length() > 0; }
 static int xActiveCount() { int n = 0; for (int i = 0; i < MAX_XINV; i++) if (xActive(i)) n++; return n; }
@@ -2879,7 +2879,7 @@ static void drawNamePage() {
   drawField(r, f, true);
   String ip = namePage == 0 ? edVal[0] : edVal[XF0 + namePage - 1];
   useFont(fS);
-  text("Leer lassen = \"Wechselrichter " + String(namePage + 1) + "\"   –   höchstens " + String(NAME_MAX) +
+  text("Leer lassen = \"Wechselrichter " + String(namePage + 1) + "\"   –   höchstens " + String(INV_NAME_MAX) +
            " Zeichen (" + String(charCount(edVal[f])) + ")",
        M + 6, FY0 + (FH + FG) + FH / 2, C_DIM, ML_DATUM);
   if (ip.length()) text("IP " + ip, M + 6, FY0 + 2 * (FH + FG) + FH / 2, C_DIM, ML_DATUM);
@@ -2902,7 +2902,7 @@ static void nameTap(int x, int y) {
       if (!kbKey(r, i, k, t)) break;
       if (!hit(k, x, y)) continue;
       bool ctrl = t == "#SHIFT" || t == "#SYM" || t == "#ABC" || t == "#BS";
-      if (ctrl || charCount(edVal[edField]) < NAME_MAX) keyInput(t);
+      if (ctrl || charCount(edVal[edField]) < INV_NAME_MAX) keyInput(t);
       return;
     }
   }
