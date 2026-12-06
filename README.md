@@ -14,7 +14,7 @@ Das Display holt sich die Werte per WLAN direkt vom Wechselrichter (Fronius Sola
 
 💬 **Diskussion:** [Thread im Photovoltaikforum](https://www.photovoltaikforum.com/thread/265604-eigenst%C3%A4ndiges-touch-display-f%C3%BCr-fronius-gen24-open-source-ohne-server/)
 
-> **Status: 0.2.x – Testversionen.** Läuft auf dem 5" an einem Symo GEN24 mit
+> **Status: 0.3.x – Testversionen.** Läuft auf dem 5" an einem Symo GEN24 mit
 > BYD-Batterie und zusätzlichem Hoymiles-Wechselrichter.
 
 ## Installation
@@ -79,6 +79,9 @@ des Wechselrichters eintragen, *Speichern*.
   Mehr wird es nicht geben – siehe [Mehrere Fronius-Wechselrichter](#mehrere-fronius-wechselrichter)
 - **Eigene Namen für die Wechselrichter:** z. B. „Garage“ oder „Dach Süd“ statt „Wechselrichter 2“ –
   per Bildschirmtastatur, höchstens 16 Zeichen; leer lassen = „Wechselrichter 1 … 5“
+- **Verlauf auf SD-Karte (ab 0.3.0):** Mit eingesteckter microSD erscheint neben dem Zahnrad ein
+  Balken-Symbol – Tageskurve (PV, Verbrauch, Ladestand) sowie Woche, Monat, Jahr und Gesamt als Balken,
+  jeweils mit Summen und Autarkie. Siehe [Verlauf (SD-Karte)](#verlauf-sd-karte)
 - **Info-Seite:** Taste **i** oben rechts zwischen Uhrzeit und WLAN-Symbol – Firmware-Version,
   Urheber, Lizenz, Projektseite sowie Laufzeit, Display-IP, WLAN-Stärke und freier Speicher
 - **Ausrichtung wählbar:** USB-Anschluss links oder rechts (Drehung um 180°) –
@@ -112,7 +115,6 @@ des Wechselrichters eintragen, *Speichern*.
 
 ### Geplant
 
-- Statistik für Tag, Monat, Jahr; optional mit **SD-Karte** auch Tagesverläufe
 - Wallbox (Wattpilot) mit eigener Abfrage
 
 ### Bewusst nicht geplant
@@ -141,6 +143,38 @@ Stromausfall, Neustart und Updates. Die zählerbasierten Werte stimmen auch, wen
 Display zwischendurch aus war; bei den Näherungswerten fehlt die Zeit ohne Strom.
 Startet das Display mitten am Tag zum ersten Mal, zeigt „Heute“ die Werte *seit* dieser Uhrzeit.
 
+## Verlauf (SD-Karte)
+
+Ab 0.3.0 schreibt das Display einen Verlauf auf eine **microSD-Karte** im Steckplatz des CrowPanels.
+Empfohlen: **microSDHC bis 32 GB, formatiert mit FAT32** (größere Karten sind meist exFAT – bitte am PC
+auf FAT32 umformatieren). Die Karte am besten bei ausgeschaltetem Display einstecken oder entnehmen;
+eingesteckt im laufenden Betrieb: *Einstellungen → System → SD-Karte → Karte einbinden*.
+
+**Anzeige:** Balken-Symbol neben dem Zahnrad (nur mit Karte sichtbar).
+
+- **Tag** – Kurve über 24 Stunden: PV als Fläche, Verbrauch als Linie, Ladestand der Batterie (rechte Skala)
+- **Woche / Monat / Jahr / Gesamt** – Balken für PV-Ertrag und Verbrauch
+- Rechts jeweils die Summen: PV-Ertrag, Verbrauch, Netzbezug, Einspeisung, Batterie, Autarkie, Eigenverbrauch
+- Mit **<** und **>** blättern, Tipp auf den Zeitraum springt zurück zu heute, Tipp auf einen Balken öffnet
+  den Tag, den Monat bzw. das Jahr darunter
+
+**Dateien** – reiner Text (Trennzeichen `;`, Dezimalkomma), lassen sich am PC direkt mit Excel oder LibreOffice öffnen:
+
+| Datei | Inhalt |
+|---|---|
+| `/verlauf/tage.csv` | ein Satz je Tag: PV, Verbrauch, Netzbezug, Einspeisung, Batterie geladen/entladen (kWh) |
+| `/verlauf/JJJJ/MM/TT.csv` | Minutenwerte des Tages: PV, Verbrauch, Netz (+ Bezug / − Einspeisung), Batterie (+ entladen / − laden) in W, Ladestand in % |
+| `/verlauf/heute.csv` | der laufende Tag, alle 5 Minuten gesichert |
+
+Geschrieben wird gepuffert alle 5 Minuten; ein Tag kommt um Mitternacht in `tage.csv`. War das Display über
+Mitternacht aus, wird der Vortag beim nächsten Start aus `heute.csv` nachgetragen. Platzbedarf: rund 40 kB
+pro Tag, also etwa 15 MB im Jahr.
+
+**Testdaten:** *Einstellungen → System → SD-Karte → Testdaten anlegen* erzeugt Beispielwerte vom
+01.10.2025 bis 03.03.2026 (mit Monats- und Jahreswechsel) im eigenen Ordner `/verlauf-test` – die echten
+Werte bleiben unberührt. Unter *Verlauf zeigt* lässt sich zwischen echten Daten und Testdaten umschalten
+(nach einem Neustart wieder echte Daten); *Testdaten löschen* entfernt den Ordner.
+
 ## Mehrere Fronius-Wechselrichter
 
 Der Fronius mit Smart Meter (und Batterie) kennt weitere Fronius-Wechselrichter nicht.
@@ -159,8 +193,8 @@ richtig, auch in der Fronius-App, und das Display braucht nichts weiter. Kosten 
 PV-Erzeugung, rechnet den Hausverbrauch richtig und nimmt ihre Zählerstände für die Tageswerte.
 *Verbindung testen* zeigt je IP, ob sie antwortet, ob es ein GEN24 oder ein Datamanager ist,
 wie viele Wechselrichter dahinter hängen und die aktuelle Leistung. Die PV-Seite zeigt jeden
-Wechselrichter einzeln – auf Wunsch mit eigenem Namen (Knopf *Name* neben der IP bzw. für den
-ersten Wechselrichter im Reiter Fronius).
+Wechselrichter einzeln – auf Wunsch mit eigenem Namen (Knopf *Name* neben der IP; der erste
+Wechselrichter steht dort oben als *WR 1* und hat zusätzlich den Knopf *Name WR 1* im Reiter Fronius).
 
 - **Jeder Erzeuger genau einmal** – entweder per Smart Meter **oder** per IP, nie beides,
   sonst zählt er doppelt. Wird der Hausverbrauch rechnerisch mehrere Minuten negativ, erscheint
@@ -192,6 +226,7 @@ Erscheint dort JSON, ist alles bereit.
 - **Tageswerte antippen** → Details Verbraucher
 - **Zahnrad** oder Kopfzeile 2 Sekunden halten → Einstellungen
 - **i** oben rechts (zwischen Uhrzeit und WLAN-Symbol) → Info-Seite
+- **Balken** neben dem Zahnrad (nur mit SD-Karte) → Verlauf
 - Auf einer Detail- oder der Info-Seite irgendwohin tippen → zurück
 
 | Reiter | Inhalt |
@@ -200,7 +235,7 @@ Erscheint dort JSON, ist alles bereit.
 | WLAN | Netz suchen und wählen, WLAN-Passwort |
 | IP | Automatisch (DHCP) oder feste IP |
 | Anzeige | Ausrichtung (normal / 180° gedreht), Flussrichtung als Pfeile oder laufende Punkte, Netzladung der Batterie Nein/Ja, Ersatzstrom: höchste Last je Phase |
-| System | Abfrageintervall (2 s bis 1 min), Update, Helligkeit & Kontrast, Nachtschaltung, Werkseinstellungen, *Tageswerte* zurücksetzen (nur die Werte von heute, Einstellungen bleiben) |
+| System | Abfrageintervall (2 s bis 1 min), Update, Helligkeit & Kontrast, Nachtschaltung, Werkseinstellungen, *Tageswerte* zurücksetzen (nur die Werte von heute, Einstellungen bleiben), *SD-Karte* (Status, Karte einbinden, Testdaten) |
 
 ## Hardware
 

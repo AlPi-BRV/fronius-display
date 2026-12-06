@@ -9,6 +9,7 @@
 //   - Tipp auf einen Kreis: Details (PV, Verbraucher, Netz mit Phasen, Batterie)
 //   - Zahnrad (oder Kopfzeile 2 s halten): Einstellungen
 //   - i (Kopfzeile rechts): Info-Seite (Version, Lizenz, Geraet)
+//   - Balken (neben dem Zahnrad, nur mit SD-Karte): Verlauf Tag/Woche/Monat/Jahr/Gesamt (verlauf.h)
 //
 // Unterbau (Display, Touch, Einrichtung, Updates) aus dem Violet Pool-Display:
 // https://github.com/AlPi-BRV/violet-display
@@ -33,7 +34,7 @@
 #include "display_rgb.h"
 #include "fonts.h"
 
-#define FW_VERSION  "0.2.2"
+#define FW_VERSION  "0.3.0"
 
 // Board-Kennung: steckt in jedem Dateinamen des Releases. Die Update-Suche
 // nimmt NUR Dateien mit der eigenen Kennung, damit ein 5" nie die 7"-Firmware
@@ -206,6 +207,7 @@ static bool     gridChg    = false;   // Batterie wird auch aus dem Netz geladen
 static uint16_t bkpLimW    = 2000;    // Ersatzstrom: hoechste Last je Phase in W (Ampel)
 static uint8_t  contrastLvl = CONTRAST_DEFAULT;
 static String   fwUpdatedFrom;
+static bool     sdOk = false;     // SD-Karte eingebunden (Verlauf, siehe verlauf.h)
 
 static const uint32_t POLL_CHOICES[] = { 2000, 5000, 10000, 30000, 60000 };
 static const char* const POLL_LABEL[] = { "2 s", "5 s", "10 s", "30 s", "1 min" };
@@ -606,6 +608,12 @@ static void computeToday() {
   today = t;
 }
 
+// Verlauf auf SD-Karte (verlauf.h, weiter unten eingebunden)
+static void histDayEnd(uint32_t oldDay);
+static void histSample();
+static void histFlush();
+static String sdInfoText();
+
 // Nach jedem erfolgreichen Abruf: Tageswechsel pruefen, Leistungen aufsummieren
 static void dayUpdate() {
   struct tm tm;
@@ -614,6 +622,7 @@ static void dayUpdate() {
   uint32_t now = millis();
   if (dayS.day != d) {
     bool rolled = dayS.day != 0 && lastIntegMs != 0;  // Mitternacht im laufenden Betrieb
+    if (dayS.day != 0) histDayEnd(dayS.day);          // alten Tag in den Verlauf (SD-Karte)
     dayS = DayStore();
     dayS.day = d;
     dayS.startMin = rolled ? 0 : (uint16_t)(tm.tm_hour * 60 + tm.tm_min);
@@ -673,7 +682,7 @@ static void dayUpdate() {
 // ---------------------------------------------------------------
 // Bildschirme und Bedienung
 // ---------------------------------------------------------------
-enum Screen { SCR_FLOW, SCR_DETAIL, SCR_SETTINGS, SCR_INFO };
+enum Screen { SCR_FLOW, SCR_DETAIL, SCR_SETTINGS, SCR_INFO, SCR_HIST };
 static Screen   screen = SCR_FLOW;
 enum Node { N_PV = 0, N_LOAD = 1, N_GRID = 2, N_BATT = 3 };
 static int      detailSel = N_PV;
@@ -1228,6 +1237,7 @@ static void applyPoll(const PollResult& r) {
     failCount = 0;
     lastOkTime = uhrzeit();
     dayUpdate();
+    histSample();
   } else {
     failCount++;
   }
@@ -1445,6 +1455,7 @@ static void doOta() {
     }
   }
   daySave();                                   // Tageswerte vor dem Neustart sichern
+  histFlush();
   pollPaused = true;
   NetLock lock;
   baseValid = false;
@@ -1489,6 +1500,7 @@ static const Rect R_BACK   = { 800 - M - 170, 5, 170, HEAD - 8 };
 static const int WIFI_X = 800 - M - 20;
 static const int INFO_X = WIFI_X - 44;
 static const Rect R_INFO   = { INFO_X - 26, 0, 52, HEAD };
+static const Rect R_HIST   = { 178, 0, 56, HEAD };   // Verlauf (neben dem Zahnrad, nur mit SD-Karte)
 static const Rect R_YES    = { 140, 270, 240, 80 };
 static const Rect R_NO     = { 420, 270, 240, 80 };
 
@@ -1556,6 +1568,13 @@ static void drawInfoIcon(int cx, int cy, uint16_t col, uint16_t bg) {
   canvas.fillSmoothCircle(cx, cy, 11, bg);
   canvas.fillSmoothCircle(cx, cy - 6, 2, col);
   canvas.fillRect(cx - 1, cy - 2, 3, 10, col);
+}
+
+// Verlauf-Taste: drei Balken
+static void drawHistIcon(int cx, int cy, uint16_t col) {
+  canvas.fillRect(cx - 13, cy + 2, 7, 10, col);
+  canvas.fillRect(cx - 3, cy - 6, 7, 18, col);
+  canvas.fillRect(cx + 7, cy - 12, 7, 24, col);
 }
 
 static void drawWifi(int cx, int cy, int bars) {
@@ -1988,6 +2007,7 @@ static void drawFlowHeader() {
   useFont(fT);
   text("Fronius", M + 6, HEAD / 2, C_SUN, ML_DATUM);
   drawGear(R_GEAR.x + R_GEAR.w / 2, HEAD / 2, C_DIM, C_BG);
+  if (sdOk) drawHistIcon(R_HIST.x + R_HIST.w / 2, HEAD / 2, C_DIM);
 
   drawWifi(WIFI_X, HEAD / 2 + 12, wifiBars());
   drawInfoIcon(INFO_X, HEAD / 2, C_DIM, C_BG);
@@ -2299,7 +2319,7 @@ static int infoRow(const Rect& b, int y, const String& name, const String& val, 
   text(name, b.x + 18, y, C_DIM, ML_DATUM);
   fitFont(val, b.w - 36 - wn - 16, &fB, &fT, &fS);
   text(val, b.x + b.w - 18, y, valCol, MR_DATUM);
-  return y + 52;
+  return y + 46;
 }
 
 static void infoLine(const Rect& b, int y, const String& s, uint16_t col) {
@@ -2337,6 +2357,7 @@ static void drawInfo() {
   if (xActiveCount()) y = infoRow(R_DR, y, "Weitere WR", String(xActiveCount()));
   y = infoRow(R_DR, y, "Freier Speicher",
               String((unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024)) + " kB");
+  y = infoRow(R_DR, y, "SD-Karte", sdInfoText(), sdOk ? C_TEXT : C_DIM);
   boxNote(R_DR, R_DR.y + R_DR.h - 28, "Tippen: zurück zum Energiefluss");
 }
 
@@ -2422,9 +2443,11 @@ static Rect froField(int row) { return { M + 170, HEAD + 12 + row * 60, 300, 48 
 static const Rect R_TEST = { M, HEAD + 12 + 4 * 60, 470, 52 };
 static const Rect R_TEST1 = { M, HEAD + 12 + 4 * 60, 300, 52 };      // Reiter Fronius: Test ...
 static const Rect R_NAME1 = { M + 310, HEAD + 12 + 4 * 60, 160, 52 }; // ... und Name von WR 1
-// Seite "Weitere Wechselrichter": je Zeile IP-Feld und Knopf "Name"
-static Rect xField(int k)   { return { M + 70, HEAD + 12 + k * 60, 240, 48 }; }
-static Rect xNameBtn(int k) { return { M + 320, HEAD + 12 + k * 60, 150, 48 }; }
+// Seite "Weitere Wechselrichter": oben WR 1 (IP nur zur Ansicht), darunter WR 2..5 – je IP-Feld und Knopf "Name"
+static Rect xRow(int r, int x, int w) { return { x, HEAD + 12 + r * 54, w, 46 }; }
+static Rect xField(int k)   { return xRow(k + 1, M + 70, 240); }
+static Rect xNameBtn(int k) { return xRow(k + 1, M + 320, 150); }     // k = -1: WR 1
+static const Rect R_XTEST = { M, HEAD + 12 + 5 * 54 + 4, 470, 48 };
 static const Rect R_XCHK = { M + 170, HEAD + 12 + 60, 110, 48 };      // Haken "Weitere WR" ein/aus
 static const Rect R_XBTN = { M + 290, HEAD + 12 + 60, 180, 48 };      // -> Seite mit den IPs
 static const Rect R_IP_AUTO = { M, HEAD + 10, 225, 56 };
@@ -2439,13 +2462,15 @@ static Rect padKey(int i) { return { PAD_X + (i % 3) * (PAD_W + 8), PAD_Y + (i /
 // Reiter Anzeige
 static Rect optBtn(int row, int col) { return { 250 + col * 190, HEAD + 18 + row * 92, 180, 60 }; }
 
-// Reiter System
-static Rect pollBtn(int i) { return { 250 + i * 108, HEAD + 22, 100, 60 }; }
-static const Rect R_UPD     = { 250, HEAD + 112, 540, 60 };
-static const Rect R_PIC     = { 250, HEAD + 202, 265, 60 };
-static const Rect R_NIGHT   = { 525, HEAD + 202, 265, 60 };
-static const Rect R_FACT    = { 250, HEAD + 292, 265, 60 };
-static const Rect R_DAYRST  = { 525, HEAD + 292, 265, 60 };
+// Reiter System: 5 Zeilen
+static const int SYS_Y0 = HEAD + 12, SYS_STEP = 74, SYS_H = 56;
+static Rect pollBtn(int i) { return { 250 + i * 108, SYS_Y0, 100, SYS_H }; }
+static const Rect R_UPD     = { 250, SYS_Y0 + SYS_STEP, 540, SYS_H };
+static const Rect R_PIC     = { 250, SYS_Y0 + 2 * SYS_STEP, 265, SYS_H };
+static const Rect R_NIGHT   = { 525, SYS_Y0 + 2 * SYS_STEP, 265, SYS_H };
+static const Rect R_FACT    = { 250, SYS_Y0 + 3 * SYS_STEP, 265, SYS_H };
+static const Rect R_DAYRST  = { 525, SYS_Y0 + 3 * SYS_STEP, 265, SYS_H };
+static const Rect R_SDPG    = { 250, SYS_Y0 + 4 * SYS_STEP, 265, SYS_H };   // -> Seite SD-Karte
 
 // Unterseite Helligkeit & Kontrast
 static const int PIC_RAMP_Y = HEAD + 10, PIC_RAMP_H = 26, PIC_RAMP_G = 6, PIC_STEP = 24, PIC_X0 = 16;
@@ -2558,6 +2583,7 @@ static void openSettings(int tab) {
   edBkpLim = bkpLimW;
   picPage = false;
   nightPage = false;
+  sdPage = false;
   edTab = tab;
   edField = tab == 0 ? 0 : (tab == 1 ? 3 : 5);
   edShowPass = false;
@@ -2831,6 +2857,11 @@ static void nightTap(int x, int y) {
     if (hit(nightLvlBtn(i), x, y)) { nightLvl = i; nightSave(); return; }
 }
 
+// ---------------------------------------------------------------
+// Verlauf auf SD-Karte (Aufzeichnung, Seite "Verlauf", Seite "SD-Karte")
+// ---------------------------------------------------------------
+#include "verlauf.h"
+
 // Haken-Feld: Kaestchen links, "Ein"/"Aus" rechts daneben
 static void drawCheck(const Rect& r, bool on) {
   canvas.fillSmoothRoundRect(r.x, r.y, r.w, r.h, 10, on ? C_BTN_SEL : C_BTN);
@@ -2851,7 +2882,7 @@ static void keyInput(const String& t);
 static void nameButton(const Rect& r, int idx) {
   const String& n = edVal[NAMEF0 + idx];
   canvas.fillSmoothRoundRect(r.x, r.y, r.w, r.h, 12, C_BTN);
-  String t = n.length() ? n : String("Name ...");
+  String t = n.length() ? n : String(idx == 0 && !xinvPage ? "Name WR 1 ..." : "Name ...");
   fitFont(t, r.w - 12, &fT, &fS, &fXS);
   while (t.length() > 1 && canvas.textWidth(t) > r.w - 12) {     // sehr lang: hinten kuerzen
     t.remove(t.length() - 1);
@@ -2892,7 +2923,8 @@ static void nameTap(int x, int y) {
     edVal[NAMEF0 + idx].trim();
     namePage = -1;
     kbLayer = KB_LOWER;
-    edField = idx == 0 ? 0 : XF0 + idx - 1;   // zurueck: Reiter Fronius bzw. Seite "Weitere WR"
+    // zurueck: Seite "Weitere WR" (dort geoeffnet) bzw. Reiter Fronius
+    edField = xinvPage ? (idx == 0 ? XF0 : XF0 + idx - 1) : 0;
     return;
   }
   for (int r = 0; r < 5; r++) {
@@ -2913,6 +2945,15 @@ static void drawXInv() {
   useFont(fT);
   text("Weitere Wechselrichter", M + 6, HEAD / 2, C_TEXT, ML_DATUM);
   button(R_SAVE, "Fertig", false, C_BTN, C_ACC_GRN, true);
+  {                                                // WR 1: IP steht im Reiter Fronius
+    Rect r = xRow(0, M + 70, 240);
+    useFont(fS);
+    text("WR 1", M + 4, r.y + r.h / 2, C_DIM, ML_DATUM);
+    canvas.drawRoundRect(r.x, r.y, r.w, r.h, 8, C_BTN);
+    useFont(fT);
+    text(edVal[0].length() ? edVal[0] : String("--"), r.x + 10, r.y + r.h / 2, C_DIM, ML_DATUM);
+    nameButton(xNameBtn(-1), 0);
+  }
   for (int k = 0; k < MAX_XINV; k++) {
     int i = XF0 + k;
     Rect r = xField(k);
@@ -2921,9 +2962,9 @@ static void drawXInv() {
     drawField(r, i, i == edField);
     nameButton(xNameBtn(k), k + 1);
   }
-  button(R_TEST, "Verbindung testen", false);
+  button(R_XTEST, "Verbindung testen", false);
   useFont(fXS);
-  int y = R_TEST.y + R_TEST.h + 20;
+  int y = R_XTEST.y + R_XTEST.h + 18;
   bool tested = false;
   for (int k = 0; k < MAX_XINV; k++) if (xTest[k].length()) tested = true;
   if (tested) {
@@ -2933,13 +2974,13 @@ static void drawXInv() {
       String t = nm + ": " + (xTest[k].length() ? xTest[k] : String("--"));
       fitFont(t, PAD_X - M - 14, &fXS);
       text(t, M + 4, y, xTest[k].startsWith("ok") && xTest[k].indexOf('!') < 0 ? C_ACC_GRN : C_ACC_ORG, ML_DATUM);
-      y += 22;
+      y += 20;
     }
   } else {
     text("Nur Fronius, die beim ersten NICHT schon", M + 4, y, C_DIM, ML_DATUM);
-    text("per Smart Meter erscheinen – nie beides.", M + 4, y + 22, C_DIM, ML_DATUM);
-    text("Ein Datamanager mit mehreren WR = eine IP.", M + 4, y + 44, C_DIM, ML_DATUM);
-    text("Höchstens 4 – größere Anlagen per Smart Meter.", M + 4, y + 66, C_DIM, ML_DATUM);
+    text("per Smart Meter erscheinen – nie beides.", M + 4, y + 20, C_DIM, ML_DATUM);
+    text("Ein Datamanager mit mehreren WR = eine IP.", M + 4, y + 40, C_DIM, ML_DATUM);
+    text("Höchstens 4 – größere Anlagen per Smart Meter.", M + 4, y + 60, C_DIM, ML_DATUM);
   }
   drawPad();
 }
@@ -2953,7 +2994,8 @@ static void xinvTap(int x, int y) {
     if (hit(xField(k), x, y)) { edField = XF0 + k; return; }
     if (hit(xNameBtn(k), x, y)) { namePage = k + 1; edField = NAMEF0 + k + 1; kbLayer = KB_LOWER; return; }
   }
-  if (hit(R_TEST, x, y)) {
+  if (hit(xNameBtn(-1), x, y)) { namePage = 0; edField = NAMEF0; kbLayer = KB_LOWER; return; }
+  if (hit(R_XTEST, x, y)) {
     showMessage("Prüfe weitere Wechselrichter ...");
     int n = 0;
     for (int k = 0; k < MAX_XINV; k++) {
@@ -2977,6 +3019,7 @@ static void xinvTap(int x, int y) {
 static void drawSettingsBody() {
   if (picPage) { drawPicture(); return; }
   if (nightPage) { drawNight(); return; }
+  if (sdPage) { drawSdPage(); return; }
   if (namePage >= 0) { drawNamePage(); return; }
   if (xinvPage) { drawXInv(); return; }
   if (wifiList) { drawWifiList(); return; }
@@ -3105,6 +3148,12 @@ static void drawSettingsBody() {
     text("Zurücksetzen", M + 6, R_FACT.y + 30, C_TEXT, ML_DATUM);
     button(R_FACT, "Werkseinstellungen", false, C_BTN_RED);
     button(R_DAYRST, "Tageswerte", false, C_BTN_RED);
+    useFont(fT);
+    text("Verlauf", M + 6, R_SDPG.y + 28, C_TEXT, ML_DATUM);
+    button(R_SDPG, "SD-Karte ...", false, C_BTN, C_TEXT, true);
+    useFont(fS);
+    text(sdOk ? "SD-Karte: " + sdInfoText() : String("keine SD-Karte"), R_SDPG.x + R_SDPG.w + 14, R_SDPG.y + 28,
+         sdOk ? C_DIM : C_OFF, ML_DATUM);
     String info = WiFi.status() == WL_CONNECTED
                     ? "Display-IP " + WiFi.localIP().toString() + "   WLAN " + WiFi.SSID() + "   " +
                         String(WiFi.RSSI()) + " dBm"
@@ -3239,6 +3288,7 @@ static void saveSettings() {
 
   if (netChanged) {
     daySave();
+    histFlush();
     showMessage("Gespeichert – Neustart ...");
     delay(1200);
     ESP.restart();
@@ -3362,6 +3412,7 @@ static void settingsTap(int x, int y) {
   needRedraw = true;
   if (picPage) { pictureTap(x, y); return; }
   if (nightPage) { nightTap(x, y); return; }
+  if (sdPage) { sdPageTap(x, y); return; }
   if (namePage >= 0) { nameTap(x, y); return; }
   if (xinvPage) { xinvTap(x, y); return; }
   if (wifiList) {
@@ -3448,6 +3499,7 @@ static void settingsTap(int x, int y) {
     for (int i = 0; i < 5; i++) if (hit(pollBtn(i), x, y)) { edPoll = POLL_CHOICES[i]; return; }
     if (hit(R_PIC, x, y)) { picPage = true; return; }
     if (hit(R_NIGHT, x, y)) { nightPage = true; return; }
+    if (hit(R_SDPG, x, y)) { sdPage = true; return; }
     if (hit(R_UPD, x, y)) {
       if (updateVersion.length()) {
         askConfirm(A_OTA, "Update " + updateVersion + " installieren?", "Das Display startet danach neu.");
@@ -3490,6 +3542,8 @@ static void draw() {
     drawDetail();
   } else if (screen == SCR_INFO) {
     drawInfo();
+  } else if (screen == SCR_HIST) {
+    drawHist();
   } else {
     drawSettings();
   }
@@ -3535,6 +3589,7 @@ static void runAction(Action a) {
   switch (a) {
     case A_OTA: doOta(); break;
     case A_FACTORY:
+      histFlush();                      // Verlauf auf der Karte bleibt erhalten
       prefs.begin(NVS_NS, false);
       prefs.clear();
       prefs.end();
@@ -3580,6 +3635,7 @@ static void onTap(int x, int y) {
   }
   switch (screen) {
     case SCR_SETTINGS: settingsTap(x, y); return;
+    case SCR_HIST:     histTap(x, y); return;
     case SCR_DETAIL:              // Tipp irgendwohin: zurueck zum Energiefluss
     case SCR_INFO:
       screen = SCR_FLOW;
@@ -3589,6 +3645,7 @@ static void onTap(int x, int y) {
   }
   if (hit(R_GEAR, x, y)) { openSettings(netError() == NE_WIFI ? 1 : 0); return; }
   if (hit(R_INFO, x, y)) { screen = SCR_INFO; needRedraw = true; return; }
+  if (sdOk && hit(R_HIST, x, y)) { openHist(); return; }
   if (netError() != NE_NONE) return;   // Fehlerbild: nichts weiter bedienbar
   int n = nodeAt(x, y);
   if (n >= 0) {
@@ -3701,6 +3758,8 @@ void setup() {
   fL.begin(FONT_L, sizeof(FONT_L));
   fXL.begin(FONT_XL, sizeof(FONT_XL));
 
+  sdMount();                        // Verlauf (nach dayLoad: braucht den gespeicherten Tag)
+
   showMessage("Verbinde mit WLAN ...");
   WiFi.persistent(false);
   WiFi.mode(WIFI_STA);
@@ -3797,12 +3856,14 @@ void loop() {
 
   // Detail- und Einstellungsseiten schliessen sich selbst
   bool unfertig = froniusHost.length() == 0 || wifiSsid.length() == 0;
-  if (screen != SCR_FLOW && !(screen == SCR_SETTINGS && unfertig) && millis() - lastTouchMs > PAGE_TIMEOUT_MS) {
+  uint32_t pageTo = screen == SCR_HIST ? 3 * PAGE_TIMEOUT_MS : PAGE_TIMEOUT_MS;   // Verlauf: 3 min zum Blaettern
+  if (screen != SCR_FLOW && !(screen == SCR_SETTINGS && unfertig) && millis() - lastTouchMs > pageTo) {
     screen = SCR_FLOW;
     confirmAct = A_NONE;
     wifiList = false;
     picPage = false;
     nightPage = false;
+    sdPage = false;
     needRedraw = true;
   }
 
@@ -3814,6 +3875,12 @@ void loop() {
   if (duty != appliedDuty) {
     appliedDuty = duty;
     disp::setBrightness((uint8_t)duty);
+  }
+
+  // SD-Karte war da, ist nach einem Fehler abgemeldet: nach 1 min, dann alle 10 min neu versuchen
+  if (!sdOk && sdEverOk && screen == SCR_FLOW && (int32_t)(millis() - sdNextTry) >= 0) {
+    sdNextTry = millis() + 600000;
+    if (sdMount()) needRedraw = true;
   }
 
   if (needRedraw) draw();
