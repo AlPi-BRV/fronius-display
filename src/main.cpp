@@ -1629,6 +1629,36 @@ static void showMessage(const String& s, const String& s2 = String()) {
   pushAll();
 }
 
+// Startbildschirm beim Hochfahren: Name, Version, Urheber, Lizenz – unten der aktuelle Schritt
+static uint32_t splashSince = 0;
+static void splash(const String& status) {
+  if (!splashSince) splashSince = millis();
+  baseValid = false;
+  canvas.fillScreen(C_BG);
+  int cx = 400, cy = 105;                                   // Sonne
+  canvas.fillSmoothCircle(cx, cy, 26, C_SUN);
+  for (int i = 0; i < 8; i++) {
+    float a = i * PI / 4;
+    canvas.drawWideLine(cx + 36 * cosf(a), cy + 36 * sinf(a), cx + 50 * cosf(a), cy + 50 * sinf(a), 3.0f, C_SUN);
+  }
+  useFont(fM);
+  text("Fronius-Display", 400, 196, C_TEXT, MC_DATUM);
+  useFont(fB);
+  text("Version " FW_VERSION, 400, 248, C_SUN, MC_DATUM);
+  useFont(fS);
+  text("© 2026 Alexander Pietz (AlPi-BRV)", 400, 304, C_TEXT, MC_DATUM);
+  String lic = "PolyForm Noncommercial 1.0.0 – private Nutzung frei, kommerziell nur mit Zustimmung";
+  fitFont(lic, 760, &fS, &fXS);
+  text(lic, 400, 334, C_DIM, MC_DATUM);
+  useFont(fXS);
+  text("github.com/AlPi-BRV/fronius-display", 400, 362, C_ACC_BLUE, MC_DATUM);
+  if (status.length()) {
+    fitFont(status, 760, &fT, &fS);
+    text(status, 400, 438, C_DIM, MC_DATUM);
+  }
+  pushAll();
+}
+
 // ---------------------------------------------------------------
 // Symbole (eigene, schlichte Formen)
 // ---------------------------------------------------------------
@@ -3778,9 +3808,10 @@ void setup() {
   fL.begin(FONT_L, sizeof(FONT_L));
   fXL.begin(FONT_XL, sizeof(FONT_XL));
 
+  splash("Starte ...");
   sdMount();                        // Verlauf (nach dayLoad: braucht den gespeicherten Tag)
 
-  showMessage("Verbinde mit WLAN ...");
+  splash(wifiSsid.length() ? "Verbinde mit WLAN " + wifiSsid + " ..." : String("Erste Einrichtung ..."));
   WiFi.persistent(false);
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
@@ -3797,6 +3828,10 @@ void setup() {
   dataMx = xSemaphoreCreateMutex();
   pollNow = true;
   xTaskCreatePinnedToCore(pollTask, "poll", 12288, nullptr, 1, nullptr, 0);
+
+  // Startbildschirm mindestens 2,5 s zeigen (bei schnellem WLAN sonst kaum lesbar)
+  if (WiFi.status() == WL_CONNECTED) splash("WLAN verbunden – " + WiFi.localIP().toString());
+  while (millis() - splashSince < 2500) delay(20);
 
   lastTouchMs = millis();
   lastPoll = millis();
@@ -3815,7 +3850,7 @@ void setup() {
     openSettings(0);
     return;
   }
-  showMessage("Lese Wechselrichter ...");
+  splash("Lese Wechselrichter " + froniusHost + " ...");
   if (fwUpdatedFrom.length())
     toast("Firmware aktualisiert: " + fwUpdatedFrom + " > " FW_VERSION, C_ACC_GRN, 15000);
 }
