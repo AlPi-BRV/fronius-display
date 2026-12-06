@@ -116,20 +116,35 @@ static bool sdMkdirs(const String& dir) {             // "/verlauf/2026/12" Stuf
   }
 }
 
-static bool sdRemoveTree(const String& path) {
+// Ordner samt Inhalt loeschen. Erst Namen sammeln, dann loeschen (nicht waehrend des Durchlaufens).
+static bool sdRemoveTree(const String& path, int depth = 0) {
   File d = SD.open(path);
   if (!d) return true;
   if (!d.isDirectory()) { d.close(); return SD.remove(path); }
-  while (true) {
-    File e = d.openNextFile();
-    if (!e) break;
-    String p = e.path();
-    bool dir = e.isDirectory();
-    e.close();
-    if (dir) sdRemoveTree(p);
-    else SD.remove(p);
-  }
   d.close();
+  if (depth > 6) return false;
+  for (int pass = 0; pass < 100; pass++) {
+    String name[32];
+    bool dir[32];
+    int n = 0;
+    File dd = SD.open(path);
+    if (!dd) return false;
+    while (n < 32) {
+      File e = dd.openNextFile();
+      if (!e) break;
+      name[n] = e.path();
+      dir[n] = e.isDirectory();
+      e.close();
+      n++;
+    }
+    dd.close();
+    if (n == 0) break;
+    for (int i = 0; i < n; i++) {
+      if (dir[i]) sdRemoveTree(name[i], depth + 1);
+      else SD.remove(name[i]);
+      delay(1);
+    }
+  }
   return SD.rmdir(path);
 }
 
@@ -266,7 +281,10 @@ static void histWriteCur() {
 // Tageswerte von "Heute" uebernehmen
 static void histUpdateCur() {
   if (!today.valid || dayS.day == 0) return;
-  if (histCur.day && histCur.day != dayS.day) return;    // alter Tag noch nicht abgeschlossen
+  if (histCur.day && histCur.day != dayS.day) {            // gemerkter alter Tag (z. B. aus heute.csv)
+    if (histCur.day < dayS.day) histAppendDay(false, histCur);
+    histCur = DayRec();
+  }
   histCur.day = dayS.day;
   histCur.startMin = dayS.startMin;
   histCur.v[0] = today.pv;
@@ -559,6 +577,7 @@ static int histMakeTest() {
     if (day == 20251115) r.startMin = 9 * 60 + 30;           // ein Tag "erst ab 09:30"
     histAppendDay(true, r);
     days++;
+    delay(1);
     if (day == 20251231) histAppendDay(true, r);             // doppelt: muss ignoriert werden
     if (day == 20251104 || day == 20251231 || day == 20260101 || day == 20260228 || day == 20260301) {
       // Minutenwerte: Sonne 8–16:30, Grundlast mit Spitzen, Batterie laedt mittags, entlaedt abends
