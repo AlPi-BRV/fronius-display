@@ -150,6 +150,10 @@ Empfohlen: **microSDHC bis 32 GB, formatiert mit FAT32** (größere Karten sind 
 auf FAT32 umformatieren). Die Karte am besten bei ausgeschaltetem Display einstecken oder entnehmen;
 eingesteckt im laufenden Betrieb: *Einstellungen → System → SD-Karte → Karte einbinden*.
 
+Lässt sich die Karte nicht einbinden (z. B. exFAT bei Karten über 32 GB, leer oder unlesbar), erscheint dort
+**Karte formatieren** – das Display legt dann FAT32 an (nach Rückfrage; alle Daten auf der Karte werden gelöscht).
+Eine lesbare Karte wird dabei nie formatiert. **Verlauf löschen** entfernt nur den Ordner `verlauf`.
+
 **Anzeige:** Balken-Symbol neben dem Zahnrad (nur mit Karte sichtbar).
 
 - **Tag** – Kurve über 24 Stunden: PV als Fläche, Verbrauch als Linie, Ladestand der Batterie (rechte Skala)
@@ -235,7 +239,7 @@ Erscheint dort JSON, ist alles bereit.
 | WLAN | Netz suchen und wählen, WLAN-Passwort |
 | IP | Automatisch (DHCP) oder feste IP |
 | Anzeige | Ausrichtung (normal / 180° gedreht), Flussrichtung als Pfeile oder laufende Punkte, Netzladung der Batterie Nein/Ja, Ersatzstrom: höchste Last je Phase |
-| System | Abfrageintervall (2 s bis 1 min), Update, Helligkeit & Kontrast, Nachtschaltung, Werkseinstellungen, *Tageswerte* zurücksetzen (nur die Werte von heute, Einstellungen bleiben), *SD-Karte* (Status, Karte einbinden, Testdaten) |
+| System | Abfrageintervall (2 s bis 1 min), Update, Helligkeit & Kontrast, Nachtschaltung, Werkseinstellungen, *Tageswerte* zurücksetzen (nur die Werte von heute, Einstellungen bleiben), *SD-Karte* (Status, Karte einbinden, Verlauf löschen bzw. Karte formatieren, Testdaten) |
 
 ## Hardware
 

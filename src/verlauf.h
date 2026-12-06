@@ -431,6 +431,44 @@ static void histAfterMount() {
   }
 }
 
+// Karte formatieren (FAT32) – nur wenn sie sich nicht einbinden laesst (exFAT, leer, unlesbar).
+// SD.begin(..., format_if_empty = true) formatiert ausschliesslich, wenn kein lesbares FAT gefunden wird:
+// eine funktionierende Karte wird dadurch nie geloescht.
+static void sdFormatAction() {
+  showMessage("Prüfe SD-Karte ...");
+  if (sdOk) { toast("Karte ist lesbar – nicht formatiert", C_ACC_ORG, 6000); return; }
+  if (sdMount()) { toast("Karte ist lesbar – nicht formatiert, jetzt eingebunden", C_ACC_GRN, 6000); return; }
+  showMessage("Formatiere SD-Karte (FAT32) ... bitte warten, bis zu 1 Minute");
+  uint32_t t0 = millis();
+  SPI.begin(SD_PIN_SCK, SD_PIN_MISO, SD_PIN_MOSI, SD_PIN_CS);
+  bool ok = SD.begin(SD_PIN_CS, SPI, 16000000, "/sd", 5, true) && SD.cardType() != CARD_NONE;
+  Serial.printf("SD-Karte formatieren: %s nach %lu ms\n", ok ? "ok" : "Fehler", (unsigned long)(millis() - t0));
+  if (!ok) {
+    SD.end();
+    sdOk = false;
+    toast("Formatieren fehlgeschlagen – Karte steckt? Sonst am PC als FAT32 formatieren", C_ACC_ORG, 9000);
+    return;
+  }
+  sdOk = true;
+  sdEverOk = true;
+  histLastDay[0] = histLastDay[1] = 0;
+  histAfterMount();
+  toast("Karte formatiert (" + gbText(SD.totalBytes()) + ", " + String((millis() - t0) / 1000) + " s) – Verlauf beginnt neu",
+        C_ACC_GRN, 8000);
+}
+
+// Verlauf loeschen (nur /verlauf, Testdaten bleiben); der laufende Tag wird ab jetzt neu geschrieben
+static void histDeleteAction() {
+  if (!sdOk) { toast("Keine SD-Karte", C_ACC_ORG); return; }
+  showMessage("Lösche Verlauf ...");
+  histBufN = 0;
+  bool ok = sdRemoveTree(HIST_DIR);
+  histLastDay[0] = 0;
+  histLastWrite = 0;
+  histWriteCur();
+  toast(ok ? "Verlauf gelöscht" : "Verlauf: nicht alles gelöscht", ok ? C_ACC_GRN : C_ACC_ORG, 6000);
+}
+
 // ---------------------------------------------------------------
 // Daten fuer die Anzeige
 // ---------------------------------------------------------------
@@ -896,23 +934,27 @@ static void drawHistBars() {
 
 // Summen rechts
 // Zeile der Summen: Wert rechts, Name links – der Name wird kleiner, wenn er sonst an den Wert stoesst
-static void histRow(int y, const char* name, const String& n, const String& u) {
+static void histRow(int y, const char* name, const String& n, const String& u, const char* shortName = nullptr) {
   const Rect& r = R_HSUM;
   useFont(fT);
   int w = canvas.textWidth(n);
   useFont(fXS);
   w += canvas.textWidth(u) + 4;
   numUnit(n, u, r.x + r.w - 14, y + 8, 1, fT, fXS, C_TEXT);
-  int avail = (r.x + r.w - 14 - w - 8) - (r.x + 26);
+  int avail = (r.x + r.w - 14 - w - 14) - (r.x + 26);
   fitFont(name, avail, &fS, &fXS);
+  if (shortName && canvas.textWidth(name) > avail) {      // passt auch klein nicht: Kurzform
+    fitFont(shortName, avail, &fS, &fXS);
+    name = shortName;
+  }
   text(name, r.x + 26, y, C_DIM, ML_DATUM);
 }
-static void histSumRow(int& y, const char* name, float wh, uint16_t col) {
+static void histSumRow(int& y, const char* name, float wh, uint16_t col, const char* shortName = nullptr) {
   const Rect& r = R_HSUM;
   canvas.fillSmoothRoundRect(r.x + 14, y - 9, 5, 18, 2, col);
   String n, u;
   energyParts(wh, n, u);
-  histRow(y, name, n, u);
+  histRow(y, name, n, u, shortName);
   y += 38;
 }
 static void histPctRow(int& y, const char* name, float pct) {
@@ -929,10 +971,10 @@ static void drawHistSum(const Agg& a, const String& title, const String& foot) {
   histSumRow(y, "PV-Ertrag", a.get(0), C_SUN);
   histSumRow(y, "Verbrauch", a.get(1), C_ACC_BLUE);
   histSumRow(y, "Netzbezug", a.get(2), C_ACC_ORG);
-  histSumRow(y, "Einspeisung", a.get(3), C_TEXT);
+  histSumRow(y, "Einspeisung", a.get(3), C_TEXT, "Einspeis.");
   if (a.c[4] || a.c[5]) {
-    histSumRow(y, "Batt. geladen", a.get(4), C_ACC_GRN);
-    histSumRow(y, "Batt. entladen", a.get(5), C_ACC_GRN);
+    histSumRow(y, "Batt. geladen", a.get(4), C_ACC_GRN, "geladen");
+    histSumRow(y, "Batt. entladen", a.get(5), C_ACC_GRN, "entladen");
   }
   y += 4;
   float load = a.get(1), imp = a.get(2), pv = a.get(0), exp = a.get(3);
@@ -1066,6 +1108,7 @@ static void histTap(int x, int y) {
 // Einstellungen > System > SD-Karte
 // ---------------------------------------------------------------
 static const Rect R_SDMOUNT = { 250, HEAD + 144, 265, 52 };
+static const Rect R_SDACT   = { 525, HEAD + 144, 265, 52 };   // Verlauf loeschen bzw. Karte formatieren
 static const Rect R_SDTMAKE = { 250, HEAD + 220, 265, 52 };
 static const Rect R_SDTDEL  = { 525, HEAD + 220, 265, 52 };
 static Rect sdShowBtn(int i) { return { 250 + i * 275, HEAD + 296, 265, 52 }; }
@@ -1095,6 +1138,7 @@ static void drawSdPage() {
   useFont(fT);
   text("Karte", M + 6, R_SDMOUNT.y + 28, C_TEXT, ML_DATUM);
   button(R_SDMOUNT, sdOk ? "Neu einbinden" : "Karte einbinden", false);
+  button(R_SDACT, sdOk ? "Verlauf löschen" : "Karte formatieren", false, C_BTN_RED);
   text("Testdaten", M + 6, R_SDTMAKE.y + 16, C_TEXT, ML_DATUM);
   useFont(fXS);
   text("01.10.2025 – 03.03.2026", M + 6, R_SDTMAKE.y + 42, C_DIM, ML_DATUM);
@@ -1117,6 +1161,11 @@ static void sdPageTap(int x, int y) {
     showMessage("Binde SD-Karte ein ...");
     if (sdOk) { histFlush(); SD.end(); sdOk = false; }
     toast(sdMount() ? "SD-Karte eingebunden" : "Keine SD-Karte gefunden", sdOk ? C_ACC_GRN : C_ACC_ORG, 5000);
+    return;
+  }
+  if (hit(R_SDACT, x, y)) {
+    if (sdOk) askConfirm(A_HISTDEL, "Verlauf auf der SD-Karte löschen?", "Alle gespeicherten Tage und Minutenwerte – Testdaten bleiben.");
+    else askConfirm(A_SDFORMAT, "SD-Karte formatieren (FAT32)?", "ALLE Daten auf der Karte werden gelöscht. Dauert bis zu 1 Minute.");
     return;
   }
   if (hit(R_SDTMAKE, x, y)) {
