@@ -622,10 +622,10 @@ static bool     histNoTime = false;
 
 static Rect histTab(int i) { return { 120 + i * 92, 5, 86, HEAD - 8 }; }
 static const Rect R_HPREV  = { M, HEAD + 6, 70, 46 };
-static const Rect R_HNEXT  = { 560 - 70, HEAD + 6, 70, 46 };
-static const Rect R_HLABEL = { M + 80, HEAD + 6, 560 - M - 160, 46 };
-static const Rect R_HCHART = { M, HEAD + 60, 550, 480 - HEAD - 60 - M };
-static const Rect R_HSUM   = { 570, HEAD + 6, 220, 480 - HEAD - 6 - M };
+static const Rect R_HNEXT  = { 540 - 70, HEAD + 6, 70, 46 };
+static const Rect R_HLABEL = { M + 80, HEAD + 6, 540 - M - 160, 46 };
+static const Rect R_HCHART = { M, HEAD + 60, 530, 480 - HEAD - 60 - M };
+static const Rect R_HSUM   = { 550, HEAD + 6, 240, 480 - HEAD - 6 - M };
 
 static uint32_t histToday() {
   if (histTest) return 20260101;
@@ -874,10 +874,10 @@ static void drawHistBars() {
   legendItem(lx, c.y + 20, C_SUN, "PV-Ertrag");
   legendItem(lx, c.y + 20, C_ACC_BLUE, "Verbrauch");
   if (!any) { noData(c, "Keine Daten"); }
-  int bw = max(2, (int)(sw * 0.36f));
+  int bw = constrain((int)(sw * 0.36f), 2, 44);          // wenige Balken (Gesamt): nicht riesig
   for (int i = 0; i < n; i++) {
     int x = px0 + i * sw;
-    if (i == sel) canvas.fillRect(x + 1, py0 - 6, sw - 2, py1 - py0 + 6, mix565(C_TILE, C_TEXT, 0.07f));
+    if (i == sel) canvas.fillRect(x + 1, py0 - 2, sw - 2, py1 - py0 + 2, mix565(C_TILE, C_TEXT, 0.07f));
     float vals[2] = { pv[i], ld[i] };
     uint16_t cols[2] = { C_SUN, C_ACC_BLUE };
     for (int k = 0; k < 2; k++) {
@@ -895,21 +895,28 @@ static void drawHistBars() {
 }
 
 // Summen rechts
+// Zeile der Summen: Wert rechts, Name links – der Name wird kleiner, wenn er sonst an den Wert stoesst
+static void histRow(int y, const char* name, const String& n, const String& u) {
+  const Rect& r = R_HSUM;
+  useFont(fT);
+  int w = canvas.textWidth(n);
+  useFont(fXS);
+  w += canvas.textWidth(u) + 4;
+  numUnit(n, u, r.x + r.w - 14, y + 8, 1, fT, fXS, C_TEXT);
+  int avail = (r.x + r.w - 14 - w - 8) - (r.x + 26);
+  fitFont(name, avail, &fS, &fXS);
+  text(name, r.x + 26, y, C_DIM, ML_DATUM);
+}
 static void histSumRow(int& y, const char* name, float wh, uint16_t col) {
   const Rect& r = R_HSUM;
   canvas.fillSmoothRoundRect(r.x + 14, y - 9, 5, 18, 2, col);
-  useFont(fS);
-  text(name, r.x + 26, y, C_DIM, ML_DATUM);
   String n, u;
   energyParts(wh, n, u);
-  numUnit(n, u, r.x + r.w - 14, y + 8, 1, fT, fXS, C_TEXT);
+  histRow(y, name, n, u);
   y += 38;
 }
 static void histPctRow(int& y, const char* name, float pct) {
-  const Rect& r = R_HSUM;
-  useFont(fS);
-  text(name, r.x + 26, y, C_DIM, ML_DATUM);
-  numUnit(isnan(pct) ? String("--") : String((int)lroundf(pct)), "%", r.x + r.w - 14, y + 8, 1, fT, fXS, C_TEXT);
+  histRow(y, name, isnan(pct) ? String("--") : String((int)lroundf(pct)), "%");
   y += 38;
 }
 
@@ -1058,10 +1065,10 @@ static void histTap(int x, int y) {
 // ---------------------------------------------------------------
 // Einstellungen > System > SD-Karte
 // ---------------------------------------------------------------
-static const Rect R_SDMOUNT = { 250, HEAD + 150, 265, 56 };
-static const Rect R_SDTMAKE = { 250, HEAD + 236, 265, 56 };
-static const Rect R_SDTDEL  = { 525, HEAD + 236, 265, 56 };
-static Rect sdShowBtn(int i) { return { 250 + i * 275, HEAD + 322, 265, 56 }; }
+static const Rect R_SDMOUNT = { 250, HEAD + 144, 265, 52 };
+static const Rect R_SDTMAKE = { 250, HEAD + 220, 265, 52 };
+static const Rect R_SDTDEL  = { 525, HEAD + 220, 265, 52 };
+static Rect sdShowBtn(int i) { return { 250 + i * 275, HEAD + 296, 265, 52 }; }
 
 static void drawSdPage() {
   useFont(fT);
