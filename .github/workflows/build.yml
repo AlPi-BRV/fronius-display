@@ -51,6 +51,11 @@ jobs:
                 exit 1
               fi
             fi
+            # Sofort sichern: wechselt PlatformIO zwischendurch die eigene Version
+            # (z. B. beim Neubau der IDF-Bibliotheken), leert es beim naechsten
+            # Build den ganzen Ordner .pio/build – dann fehlten die Dateien davor.
+            mkdir -p out/$E
+            cp .pio/build/$E/bootloader.bin .pio/build/$E/partitions.bin .pio/build/$E/firmware.bin out/$E/
           done
           grep -E "^(RAM|Flash):" build.log | while read -r l; do echo "::notice::$l"; done
 
@@ -71,7 +76,7 @@ jobs:
           BOOT_APP0=$(find ~/.platformio/packages/framework-arduinoespressif32 -name boot_app0.bin | head -n 1)
           mkdir -p site/firmware release
           for SIZE in 5 7; do
-            B=.pio/build/crowpanel$SIZE
+            B=out/crowpanel$SIZE
             N=fronius-display-${SIZE}zoll
             python -m esptool --chip esp32s3 merge_bin \
               -o site/firmware/$N-full.bin \
