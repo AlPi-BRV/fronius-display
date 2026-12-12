@@ -114,13 +114,9 @@ des Wechselrichters eintragen, *Speichern*.
   so lange ausgeblendet. Das Display verbindet sich selbst neu – auch wenn der Router nach einem
   Stromausfall später hochfährt.
 
-### Geplant
-
-- Wallbox (Wattpilot) mit eigener Abfrage
-
 ### Bewusst nicht geplant
 
-Einbindung weiterer Geräte (Tasmota, Shelly, Lesekopf …), Wetter, Prognosen, Cloud-Dienste.
+Einbindung weiterer Geräte (Tasmota, Shelly, Lesekopf, Wallbox/Wattpilot …), Wetter, Prognosen, Cloud-Dienste.
 Das Display spricht nur mit dem Fronius-Wechselrichter (auf Wunsch zusätzlich mit bis zu 4 weiteren
 Fronius per IP – mehr nicht, eine ruhige Anzeige geht vor) – dafür ohne Server und ohne Internet für den Betrieb. Das hilft gerade beim
 Stromausfall: Cloud und App sind dann oft weg, das Display zeigt weiter alles an.
