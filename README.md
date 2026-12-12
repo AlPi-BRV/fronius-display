@@ -68,7 +68,8 @@ des Wechselrichters eintragen, *Speichern*.
   - Batterie – Ladestand, Lade-/Entladeleistung, noch entnehmbare Energie, „leer in ca. …“ /
     „voll in ca. …“. Beim GEN24 werden Entladegrenze (min_soc) und Zustand der Batterie (SOH)
     automatisch berücksichtigt: nutzbar = Kapazität × SOH × (Ladestand − Entladegrenze)
-  - Verbraucher – Haus, später Wallbox (Wattpilot) und Heizstab (Ohmpilot) getrennt
+  - Verbraucher – Haus und Heizstab (Ohmpilot) getrennt; eine Wallbox (Wattpilot) ist bisher
+    im Hausverbrauch enthalten
 - **Tageswerte:** PV-Ertrag, Verbrauch, Netzbezug, Einspeisung, Batterie geladen,
   Autarkie, Eigenverbrauch – aus den Zählerständen von Wechselrichter und Smart Meter
   selbst berechnet (der GEN24 liefert keine Tageswerte). Stimmen auch, wenn das Display

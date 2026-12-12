@@ -2232,7 +2232,7 @@ static void drawDetailLoad() {
     text("Verbrauch rechnerisch negativ: Erzeuger doppelt", R_DL.x + 18, R_DL.y + R_DL.h - 50, C_ACC_ORG, ML_DATUM);
     text("erfasst (Smart Meter UND IP)? Einstellungen prüfen", R_DL.x + 18, R_DL.y + R_DL.h - 28, C_ACC_ORG, ML_DATUM);
   } else if (flow.nOhm == 0) {
-    boxNote(R_DL, R_DL.y + R_DL.h - 28, "Wallbox und Heizstab erscheinen hier, sobald vorhanden.");
+    boxNote(R_DL, R_DL.y + R_DL.h - 28, "Heizstab erscheint hier, sobald vorhanden. Wallbox: noch im Hausverbrauch enthalten.");
   }
 
   boxTitle(R_DR, "Heute", C_ACC_BLUE);
