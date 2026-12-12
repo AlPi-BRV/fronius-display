@@ -1642,7 +1642,7 @@ static void splash(const String& status) {
     canvas.drawWideLine(cx + 36 * cosf(a), cy + 36 * sinf(a), cx + 50 * cosf(a), cy + 50 * sinf(a), 3.0f, C_SUN);
   }
   useFont(fM);
-  text("Fronius-Display", 400, 196, C_TEXT, MC_DATUM);
+  text("Display für Fronius", 400, 196, C_TEXT, MC_DATUM);
   useFont(fB);
   text("Version " FW_VERSION, 400, 248, C_SUN, MC_DATUM);
   useFont(fS);
@@ -1652,6 +1652,7 @@ static void splash(const String& status) {
   text(lic, 400, 334, C_DIM, MC_DATUM);
   useFont(fXS);
   text("github.com/AlPi-BRV/fronius-display", 400, 362, C_ACC_BLUE, MC_DATUM);
+  text("Kein Produkt der Fronius International GmbH", 400, 390, C_DIM, MC_DATUM);
   if (status.length()) {
     fitFont(status, 760, &fT, &fS);
     text(status, 400, 438, C_DIM, MC_DATUM);
@@ -2383,7 +2384,7 @@ static void infoLine(const Rect& b, int y, const String& s, uint16_t col) {
 
 static void drawInfo() {
   pageHeader("Info", C_TEXT);
-  boxTitle(R_DL, "Fronius-Display", C_SUN);
+  boxTitle(R_DL, "Display für Fronius", C_SUN);
   int y = R_DL.y + 76;
   y = infoRow(R_DL, y, "Version", FW_VERSION);
   y = infoRow(R_DL, y, "CrowPanel", BOARD_NAME);
@@ -3786,7 +3787,7 @@ static bool connectWifi(uint32_t timeoutMs) {
 void setup() {
   Serial.begin(115200);
   delay(200);
-  Serial.println("Fronius-Display " FW_VERSION " (" BOARD_NAME ") startet");
+  Serial.println("Display für Fronius " FW_VERSION " (" BOARD_NAME ") startet");
 
   loadSettings();
   dayLoad();
