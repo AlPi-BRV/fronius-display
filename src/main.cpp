@@ -2110,9 +2110,16 @@ static void detailCompact(int rows, int yFirst, int yLast) {
 }
 static int detailRow(const Rect& box, int y, const String& name, const String& num, const String& unit,
                      uint16_t nameCol = C_DIM, uint16_t valCol = C_TEXT) {
+  // Platz fuer den Namen = Kastenbreite minus Wert; zu lange Namen (z. B.
+  // "davon direkt aus dem Netz" neben "15,9 kWh") eine Stufe kleiner schreiben
+  bool big = detailStep >= 48;
+  useFont(big ? fB : fT);
+  int wv = canvas.textWidth(num);
+  if (unit.length()) { useFont(fS); wv += canvas.textWidth(unit) + 4; }
   useFont(fS);
+  if (canvas.textWidth(name) > box.w - 36 - wv - 12) useFont(fXS);
   text(name, box.x + 18, y, nameCol, ML_DATUM);
-  if (detailStep >= 48) numUnit(num, unit, box.x + box.w - 18, y + 10, 1, fB, fS, valCol);
+  if (big) numUnit(num, unit, box.x + box.w - 18, y + 10, 1, fB, fS, valCol);
   else numUnit(num, unit, box.x + box.w - 18, y + 6, 1, fT, fS, valCol);
   return y + detailStep;
 }
