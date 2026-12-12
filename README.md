@@ -101,7 +101,7 @@ des Wechselrichters eintragen, *Speichern*.
   oder bei einer Zwangsladung), unter Einstellungen → Anzeige → Netzladung „Ja“ wählen. Dann zählt
   die Ladung aus dem Netz nicht als Hausverbrauch, und die Autarkie wird ohne den Netzstrom für die
   Batterie gerechnet. Auf der Netz-Seite steht zusätzlich „davon in die Batterie“, auf der
-  Verbraucher-Seite „davon direkt aus dem Netz“ (Netzbezug ohne die Ladung der Batterie)
+  Verbraucher-Seite „Netzbezug Haus“ (Netzbezug ohne die Ladung der Batterie)
 - **Ersatzstrom (Notstrom):** Meldet der Wechselrichter Ersatzstrombetrieb, steht oben rot
   „ERSATZSTROM“, und statt „Heute“ zeigt die Startseite die Last je Phase mit Ampel
   (grün / orange ab 80 % / rot ab der Grenze), den Ladestand und wie lange die Batterie bei der

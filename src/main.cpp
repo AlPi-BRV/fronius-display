@@ -2111,7 +2111,7 @@ static void detailCompact(int rows, int yFirst, int yLast) {
 static int detailRow(const Rect& box, int y, const String& name, const String& num, const String& unit,
                      uint16_t nameCol = C_DIM, uint16_t valCol = C_TEXT) {
   // Platz fuer den Namen = Kastenbreite minus Wert; zu lange Namen (z. B.
-  // "davon direkt aus dem Netz" neben "15,9 kWh") eine Stufe kleiner schreiben
+  // "Autarkie ohne Netzladung" neben "100 %") eine Stufe kleiner schreiben
   bool big = detailStep >= 48;
   useFont(big ? fB : fT);
   int wv = canvas.textWidth(num);
@@ -2245,7 +2245,7 @@ static void drawDetailLoad() {
   boxTitle(R_DR, "Heute", C_ACC_BLUE);
   y = R_DR.y + 76;
   y = detailEnergy(R_DR, y, "Verbrauch", today.load);
-  y = detailEnergy(R_DR, y, gridChg ? "davon direkt aus dem Netz" : "davon aus dem Netz",
+  y = detailEnergy(R_DR, y, gridChg ? "Netzbezug Haus" : "Netzbezug",
                    gridChg ? today.impHouse : today.imp);
   y = detailRow(R_DR, y, gridChg ? "Autarkie ohne Netzladung" : "Autarkie", isnan(today.autarkie) ? String("--") : String((int)lroundf(today.autarkie)), "%");
   y = detailRow(R_DR, y, "Eigenverbrauch", isnan(today.eigen) ? String("--") : String((int)lroundf(today.eigen)), "%");
