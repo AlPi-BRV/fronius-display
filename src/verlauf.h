@@ -1027,6 +1027,11 @@ static void drawHistSum(const Agg& a, const String& title, const String& foot, i
     histSumRow(y, "Batt. geladen", a.get(4), C_ACC_GRN, "geladen");
     histSumRow(y, "Batt. entladen", a.get(5), C_ACC_GRN, "entladen");
   }
+  if (soc) {
+    canvas.fillSmoothRoundRect(r.x + 14, y - 9, 5, 18, 2, C_ACC_GRN);
+    histRow(y, "Ladestand", String(socMin) + "–" + String(socMax), "%", "Ladest.");
+    y += histRowStep;
+  }
   y += 4;
   float load = a.get(1), imp = a.get(2), pv = a.get(0), exp = a.get(3);
   if (a.c[6] && !isnan(imp)) imp = fmaxf(0.0f, imp - a.get(6));            // Netzladung herausrechnen
@@ -1034,11 +1039,6 @@ static void drawHistSum(const Agg& a, const String& title, const String& foot, i
   float eig = (pv > 1 && !isnan(exp)) ? constrain((1.0f - exp / pv) * 100.0f, 0.0f, 100.0f) : NAN;
   histPctRow(y, "Autarkie", aut);
   histPctRow(y, "Eigenverbr.", eig);
-  if (soc) {
-    canvas.fillSmoothRoundRect(r.x + 14, y - 9, 5, 18, 2, C_ACC_GRN);
-    histRow(y, "Ladestand", String(socMin) + "–" + String(socMax), "%", "Ladest.");
-    y += histRowStep;
-  }
   if (foot.length()) {
     fitFont(foot, r.w - 28, &fXS);
     text(foot, r.x + 14, r.y + r.h - 18, C_DIM, ML_DATUM);
