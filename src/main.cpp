@@ -3837,7 +3837,7 @@ void setup() {
   pollNow = true;
   xTaskCreatePinnedToCore(pollTask, "poll", 12288, nullptr, 1, nullptr, 0);
 
-  // Startbildschirm mindestens 2,5 s zeigen (bei schnellem WLAN sonst kaum lesbar)
+  // Startbildschirm mindestens 5 s zeigen (bei schnellem WLAN sonst kaum lesbar)
   if (WiFi.status() == WL_CONNECTED) splash("WLAN verbunden – " + WiFi.localIP().toString());
   while (millis() - splashSince < 5000) delay(20);   // Startbildschirm mindestens 5 s (Nutzer 13.12.)
 
