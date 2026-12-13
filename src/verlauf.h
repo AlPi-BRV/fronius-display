@@ -181,12 +181,14 @@ struct DayRec {
   uint32_t day = 0;
   uint16_t startMin = 0;          // ab dieser Minute gezaehlt (Display erst im Laufe des Tages gestartet)
   float    v[HV_N] = { NAN, NAN, NAN, NAN, NAN, NAN, NAN };   // Wh
+  int8_t   socMin = -1, socMax = -1;   // Ladestand min/max des Tages in %, -1 = unbekannt (ab 0.3.0 gespeichert,
+                                       // Anzeige ab 0.3.1; aeltere Zeilen ohne diese Spalten bleiben lesbar)
 };
 static DayRec histCur;            // laufender Tag
 
 static const char* const DAYS_HEAD =
     "Datum;ab;PV kWh;Verbrauch kWh;Netzbezug kWh;Einspeisung kWh;Batterie geladen kWh;Batterie entladen kWh;"
-    "Netz in Batterie kWh";
+    "Netz in Batterie kWh;Ladestand min %;Ladestand max %";
 static const char* const MIN_HEAD = "Zeit;PV W;Verbrauch W;Netz W (+ Bezug);Batterie W (+ entladen);Ladestand %";
 
 static String csvKwh(float wh) {
@@ -213,14 +215,18 @@ static String dayLine(const DayRec& r) {
            (unsigned)(r.day % 100), (unsigned)(r.startMin / 60), (unsigned)(r.startMin % 60));
   String s = b;
   for (int i = 0; i < HV_N; i++) s += ";" + csvKwh(r.v[i]);
+  s += ";";
+  if (r.socMin >= 0) s += String((int)r.socMin);
+  s += ";";
+  if (r.socMax >= 0) s += String((int)r.socMax);
   return s;
 }
 
 static bool parseDayLine(char* line, DayRec& r) {
-  char* f[2 + HV_N];
+  char* f[2 + HV_N + 2];
   int n = 0;
   f[n++] = line;
-  for (char* p = line; *p && n < 2 + HV_N; ++p)
+  for (char* p = line; *p && n < 2 + HV_N + 2; ++p)
     if (*p == ';') { *p = 0; f[n++] = p + 1; }
   if (n < 3) return false;
   int y, m, d, hh = 0, mm = 0;
@@ -233,7 +239,32 @@ static bool parseDayLine(char* line, DayRec& r) {
     float k = csvNum(f[2 + i]);
     r.v[i] = isnan(k) ? NAN : k * 1000.0f;
   }
+  for (int i = 0; i < 2 && 2 + HV_N + i < n; i++) {          // Ladestand min/max (fehlt in Zeilen vor 13.12.2026)
+    float k = csvNum(f[2 + HV_N + i]);
+    int8_t v = isnan(k) ? -1 : (int8_t)constrain((int)lroundf(k), 0, 100);
+    if (i == 0) r.socMin = v; else r.socMax = v;
+  }
   return true;
+}
+
+// tage.csv aus 0.3.0-Tests vor dem 13.12.2026: Kopfzeile ohne "Ladestand min/max" einmalig ersetzen
+// (Datei klein, ca. 100 Byte je Tag; alte Zeilen bleiben unveraendert, ihre Ladestand-Felder sind leer)
+static void histUpgradeHead(bool test) {
+  String fn = String(histBase(test)) + "/tage.csv";
+  File f = SD.open(fn);
+  if (!f) return;
+  char line[200];
+  bool old = readLine(f, line, sizeof(line)) && strncmp(line, "Datum;", 6) == 0 && !strstr(line, "Ladestand");
+  if (!old) { f.close(); return; }
+  String tmp = fn + ".neu";
+  SD.remove(tmp);
+  File o = SD.open(tmp, FILE_WRITE);
+  if (!o) { f.close(); return; }
+  o.println(DAYS_HEAD);
+  while (readLine(f, line, sizeof(line))) o.println(line);
+  f.close();
+  o.close();
+  if (SD.remove(fn) && SD.rename(tmp, fn)) Serial.printf("Verlauf: Kopfzeile tage.csv ergaenzt%s\n", test ? " (Test)" : "");
 }
 
 // letzter Tag einer tage.csv (nur das Ende der Datei lesen)
@@ -394,6 +425,11 @@ static void histSample() {
     if (flow.hasBatt && !isnan(flow.soc)) { accSoc += flow.soc; accSocN++; }
   }
   histUpdateCur();
+  if (histCur.day && histCur.day == dayS.day && flow.hasBatt && !isnan(flow.soc)) {   // Ladestand min/max des Tages
+    int8_t s = (int8_t)constrain((int)lroundf(flow.soc), 0, 100);
+    if (histCur.socMin < 0 || s < histCur.socMin) histCur.socMin = s;
+    if (histCur.socMax < 0 || s > histCur.socMax) histCur.socMax = s;
+  }
   if (sdOk && (histBufN >= 10 || (histBufN && millis() - histLastFlush > DAY_SAVE_MS))) histFlush();
 }
 
@@ -411,6 +447,8 @@ static void histDayEnd(uint32_t oldDay) {
 
 // Nach dem Einbinden: letzten gespeicherten Tag und den gesicherten laufenden Tag lesen
 static void histAfterMount() {
+  histUpgradeHead(false);
+  histUpgradeHead(true);
   histLastDay[0] = histScanLast(false);
   histLastDay[1] = histScanLast(true);
   File f = SD.open(String(HIST_DIR) + "/heute.csv");
@@ -428,6 +466,9 @@ static void histAfterMount() {
     histAppendDay(false, r);        // aelterer Tag (Karte zwischendurch nicht da): jetzt nachtragen
   } else if (histCur.day == 0) {
     histCur = r;                    // laufender Tag – wird um Mitternacht abgeschlossen
+  } else if (histCur.day == r.day) {  // Karte erst spaeter eingebunden: Ladestand min/max von vorher behalten
+    if (r.socMin >= 0 && (histCur.socMin < 0 || r.socMin < histCur.socMin)) histCur.socMin = r.socMin;
+    if (r.socMax >= 0 && (histCur.socMax < 0 || r.socMax > histCur.socMax)) histCur.socMax = r.socMax;
   }
 }
 
@@ -612,6 +653,8 @@ static int histMakeTest() {
     float exp = fmaxf(0, pv - bIn - direct);
     float imp = fmaxf(0, load - direct - bOut);
     r.v[0] = pv; r.v[1] = load; r.v[2] = imp; r.v[3] = exp; r.v[4] = bIn; r.v[5] = bOut;
+    r.socMin = (int8_t)(5 + (day % 7) * 3);                  // ohne rnd01: uebrige Testdaten bleiben wie bisher
+    r.socMax = (int8_t)fminf(100, r.socMin + bIn / 12800.0f * 100.0f);
     if (day == 20251115) r.startMin = 9 * 60 + 30;           // ein Tag "erst ab 09:30"
     histAppendDay(true, r);
     days++;
