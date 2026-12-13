@@ -205,9 +205,14 @@ static uint16_t nightTo    = 6 * 60;  // Ende
 static uint8_t  nightLvl   = 0;       // Index in NIGHT_LABEL (letzter Eintrag = aus)
 static bool     gridChg    = false;   // Batterie wird auch aus dem Netz geladen (z. B. Tibber)
 static uint16_t bkpLimW    = 2000;    // Ersatzstrom: hoechste Last je Phase in W (Ampel)
+static uint8_t  bkpReserve = 0;       // Reserve fuer Ersatzstrom in % (0 = keine); steht nicht in der Solar API
+static uint8_t  bkpWarn    = 0;       // Warnlimit Ladezustand im Ersatzstrom in % (0 = keins)
 static uint8_t  contrastLvl = CONTRAST_DEFAULT;
 static String   fwUpdatedFrom;
 static bool     sdOk = false;     // SD-Karte eingebunden (Verlauf, siehe verlauf.h)
+
+// Ersatzstrom-Einstellungen: Reserve 0 (keine) oder BKP_RES_MIN..BKP_RES_MAX, Warnlimit 0 oder 5..BKP_WARN_MAX
+static const uint8_t BKP_RES_MIN = 5, BKP_RES_MAX = 80, BKP_WARN_MAX = 50;
 
 static const uint32_t POLL_CHOICES[] = { 2000, 5000, 10000, 30000, 60000 };
 static const char* const POLL_LABEL[] = { "2 s", "5 s", "10 s", "30 s", "1 min" };
@@ -252,6 +257,10 @@ static void loadSettings() {
   gridChg    = prefs.getBool("gridchg", false);
   bkpLimW    = prefs.getUShort("bkplim", 2000);
   if (bkpLimW < 500 || bkpLimW > 10000) bkpLimW = 2000;
+  bkpReserve = prefs.getUChar("bkpres", 0);
+  if (bkpReserve > BKP_RES_MAX) bkpReserve = 0;
+  bkpWarn    = prefs.getUChar("bkpwarn", 0);
+  if (bkpWarn > BKP_WARN_MAX) bkpWarn = 0;
   if (nightFrom >= 1440) nightFrom = 22 * 60;
   if (nightTo >= 1440) nightTo = 6 * 60;
   if (nightLvl > 2) nightLvl = 0;
@@ -395,10 +404,16 @@ static float battMaxSoc() {
 }
 // tatsaechlich speicherbare Energie: Kapazitaet x Gesundheit
 static float battUsableWh() { return battCapWh() * battSoh() / 100.0f; }
-// davon jetzt noch entnehmbar (oberhalb der Entladegrenze)
+// Grenze, bis zu der der Wechselrichter jetzt entlaedt: im Normalbetrieb haelt er die Reserve fuer
+// Ersatzstrom zurueck (von Hand eingetragen, steht nicht in der Solar API), im Ersatzstrom gibt er sie frei
+// und entlaedt bis zur Entladegrenze des Speichers (min_soc).
+static bool  battInBackup() { return flow.valid && flow.backup; }
+static bool  battLimitIsReserve() { return !battInBackup() && bkpReserve > 0 && bkpReserve > battMinSoc(); }
+static float battLimitSoc() { return battLimitIsReserve() ? (float)bkpReserve : battMinSoc(); }
+// davon jetzt noch entnehmbar (oberhalb der Grenze)
 static float battAvailWh(float soc) {
   if (isnan(soc)) return NAN;
-  return battUsableWh() * fmaxf(0.0f, soc - battMinSoc()) / 100.0f;
+  return battUsableWh() * fmaxf(0.0f, soc - battLimitSoc()) / 100.0f;
 }
 
 // Abgeleitete Momentanwerte
@@ -1987,7 +2002,13 @@ static void drawBackupPanel() {
   y += 34;
   useFont(fS);
   text("Batterie", r.x + 16, y, C_DIM, ML_DATUM);
-  numUnit(isnan(flow.soc) ? String("--") : fmt(flow.soc, 0), "%", r.x + r.w - 16, y + 9, 1, fT, fXS, C_ACC_GRN);
+  bool warnSoc = bkpWarn > 0 && !isnan(flow.soc) && flow.soc <= bkpWarn;
+  numUnit(isnan(flow.soc) ? String("--") : fmt(flow.soc, 0), "%", r.x + r.w - 16, y + 9, 1, fT, fXS,
+          warnSoc ? C_ACC_ORG : C_ACC_GRN);
+  if (warnSoc) {
+    useFont(fXS);
+    text("Warnlimit " + String(bkpWarn) + " %", r.x + 16, y + 22, C_ACC_ORG, ML_DATUM);
+  }
   y += 44;
   String d;
   if (battCapWh() > 0 && !isnan(flow.pAkku) && flow.pAkku >= 100) d = dauerText(battAvailWh(flow.soc) / flow.pAkku);
@@ -2316,19 +2337,25 @@ static void drawDetailBatt() {
   if (!isnan(flow.pAkku) && fabsf(flow.pAkku) >= FLOW_MIN_W) pname = flow.pAkku < 0 ? "Lädt mit" : "Entlädt mit";
   y = detailPower(R_DL, y, pname, flow.pAkku);
   y = detailRow(R_DL, y, "Betrieb", battModeText(flow.battMode), "");
-  if (battMinSoc() > 0) y = detailRow(R_DL, y, "Entladegrenze", fmt(battMinSoc(), 0), "%");
+  float lim = battLimitSoc();
+  if (battLimitIsReserve()) y = detailRow(R_DL, y, "Reserve Ersatzstrom", fmt(lim, 0), "%");
+  else if (lim > 0) y = detailRow(R_DL, y, "Entladegrenze", fmt(lim, 0), "%");
   if (cap > 0) {
-    // nutzbar = Kapazitaet x Gesundheit, nur oberhalb der Entladegrenze
+    // nutzbar = Kapazitaet x Gesundheit, nur oberhalb der Grenze (Reserve bzw. Entladegrenze)
     float drin = battAvailWh(flow.soc);
     String n, u;
     energyParts(drin, n, u);
-    y = detailRow(R_DL, y, battMinSoc() > 0 ? "Noch entnehmbar" : "Energie im Speicher", n, u);
+    y = detailRow(R_DL, y, lim > 0 ? "Noch entnehmbar" : "Energie im Speicher", n, u);
     // grobe Restzeit bei aktueller Leistung
     if (!isnan(flow.pAkku) && fabsf(flow.pAkku) >= 100 && !isnan(flow.soc)) {
-      float bisVoll = battUsableWh() * fmaxf(0.0f, battMaxSoc() - flow.soc) / 100.0f;
-      float h = flow.pAkku > 0 ? drin / flow.pAkku : bisVoll / -flow.pAkku;
+      bool unter = flow.pAkku < 0 && lim > 0 && flow.soc < lim;      // Zwangsladung unter der Grenze
+      float ziel = unter ? lim : battMaxSoc();
+      float bisZiel = battUsableWh() * fmaxf(0.0f, ziel - flow.soc) / 100.0f;
+      float h = flow.pAkku > 0 ? drin / flow.pAkku : bisZiel / -flow.pAkku;
       String d = dauerText(h);
-      if (d.length()) y = detailRow(R_DL, y, flow.pAkku > 0 ? "Leer in ca." : "Voll in ca.", d, "");
+      String nm = flow.pAkku > 0 ? (battLimitIsReserve() ? String("Bis Reserve in ca.") : String("Leer in ca."))
+                                 : (unter ? String("Bis " + fmt(lim, 0) + " % in ca.") : String("Voll in ca."));
+      if (d.length()) y = detailRow(R_DL, y, nm, d, "");
     }
   }
 
@@ -2445,6 +2472,9 @@ static uint32_t edPoll = 5000;
 static bool     edAnim = true;
 static bool     edGridChg = false;
 static uint16_t edBkpLim = 2000;
+static uint8_t  edBkpRes = 0;
+static uint8_t  edBkpWarn = 0;
+static bool     bkpPage = false;        // Seite "Ersatzstrom" (aus Reiter Anzeige)
 static bool     edXOn = false;
 static bool     picPage = false;
 static bool     nightPage = false;
@@ -2637,6 +2667,9 @@ static void openSettings(int tab) {
   edAnim = animOn;
   edGridChg = gridChg;
   edBkpLim = bkpLimW;
+  edBkpRes = bkpReserve;
+  edBkpWarn = bkpWarn;
+  bkpPage = false;
   picPage = false;
   nightPage = false;
   sdPage = false;
@@ -2914,6 +2947,74 @@ static void nightTap(int x, int y) {
 }
 
 // ---------------------------------------------------------------
+// Seite "Ersatzstrom" (Reiter Anzeige): Reserve, Warnlimit, Grenze je Phase.
+// Reserve und Warnlimit stehen im Wechselrichter unter Notstrom, liefert die Solar API aber nicht.
+// ---------------------------------------------------------------
+static Rect bkpMinus(int row) { return { 330, HEAD + 20 + row * 100, 90, 60 }; }
+static Rect bkpVal(int row)   { return { 430, HEAD + 20 + row * 100, 170, 60 }; }
+static Rect bkpPlus(int row)  { return { 610, HEAD + 20 + row * 100, 90, 60 }; }
+
+static void bkpStep(int row, int dir) {
+  if (row == 0) {             // Reserve: keine <-> 5..80 %
+    int v = edBkpRes;
+    if (dir > 0) v = v == 0 ? BKP_RES_MIN : min(v + 1, (int)BKP_RES_MAX);
+    else v = v <= BKP_RES_MIN ? 0 : v - 1;
+    edBkpRes = (uint8_t)v;
+  } else if (row == 1) {      // Warnlimit: keins <-> 5..50 %
+    int v = edBkpWarn;
+    if (dir > 0) v = v == 0 ? 5 : min(v + 1, (int)BKP_WARN_MAX);
+    else v = v <= 5 ? 0 : v - 1;
+    edBkpWarn = (uint8_t)v;
+  } else {                    // Grenze je Phase 0,5..6 kW in 0,25-kW-Schritten
+    if (dir > 0 && edBkpLim < 6000) edBkpLim += 250;
+    if (dir < 0 && edBkpLim > 500) edBkpLim -= 250;
+  }
+}
+
+static void drawBkpPage() {
+  useFont(fT);
+  text("Ersatzstrom", M + 6, HEAD / 2, C_TEXT, ML_DATUM);
+  button(R_SAVE, "Fertig", false, C_BTN, C_ACC_GRN, true);
+  static const char* const NAME[3] = { "Reserve", "Warnlimit", "Grenze je Phase" };
+  static const char* const SUB[3] = { "wie im Wechselrichter", "Ladestand orange", "Ampel Last je Phase" };
+  for (int r = 0; r < 3; r++) {
+    useFont(fT);
+    text(NAME[r], M + 6, bkpVal(r).y + 16, C_TEXT, ML_DATUM);
+    useFont(fXS);
+    text(SUB[r], M + 6, bkpVal(r).y + 44, C_DIM, ML_DATUM);
+    button(bkpMinus(r), "-", false);
+    button(bkpPlus(r), "+", false);
+    Rect v = bkpVal(r);
+    canvas.drawRoundRect(v.x, v.y, v.w, v.h, 12, C_BTN);
+    String t;
+    bool off = false;
+    if (r == 0) { off = edBkpRes == 0; t = off ? String("keine") : String(String(edBkpRes) + " %"); }
+    else if (r == 1) { off = edBkpWarn == 0; t = off ? String("keins") : String(String(edBkpWarn) + " %"); }
+    else t = fmt(edBkpLim / 1000.0f, 2) + " kW";
+    fitFont(t, v.w - 16, &fB, &fT);
+    text(t, v.x + v.w / 2, v.y + v.h / 2, off ? C_DIM : C_ACC_GRN, MC_DATUM);
+  }
+  useFont(fXS);
+  int y = bkpVal(2).y + 90;
+  float ms = battMinSoc();
+  text("Reserve: bis dahin entlädt der Wechselrichter im Normalbetrieb.", M + 6, y, C_DIM, ML_DATUM);
+  text("Im Ersatzstrom gibt er sie frei – dann gilt die Entladegrenze" +
+           (ms > 0 ? String(" des Speichers (" + fmt(ms, 0) + " %).") : String(" des Speichers.")),
+       M + 6, y + 22, C_DIM, ML_DATUM);
+  text("Werte stehen im Wechselrichter unter Notstrom – bitte von dort abschreiben.", M + 6, y + 44, C_DIM,
+       ML_DATUM);
+  text("Gespeichert wird mit \"Speichern\".", M + 6, y + 66, C_DIM, ML_DATUM);
+}
+
+static void bkpTap(int x, int y) {
+  if (hit(R_SAVE, x, y)) { bkpPage = false; return; }
+  for (int r = 0; r < 3; r++) {
+    if (hit(bkpMinus(r), x, y)) { bkpStep(r, -1); return; }
+    if (hit(bkpPlus(r), x, y))  { bkpStep(r, +1); return; }
+  }
+}
+
+// ---------------------------------------------------------------
 // Verlauf auf SD-Karte (Aufzeichnung, Seite "Verlauf", Seite "SD-Karte")
 // ---------------------------------------------------------------
 #include "verlauf.h"
@@ -3075,6 +3176,7 @@ static void xinvTap(int x, int y) {
 static void drawSettingsBody() {
   if (picPage) { drawPicture(); return; }
   if (nightPage) { drawNight(); return; }
+  if (bkpPage) { drawBkpPage(); return; }
   if (sdPage) { drawSdPage(); return; }
   if (namePage >= 0) { drawNamePage(); return; }
   if (xinvPage) { drawXInv(); return; }
@@ -3174,12 +3276,13 @@ static void drawSettingsBody() {
     useFont(fT);
     text("Ersatzstrom", M + 6, optBtn(3, 0).y + 16, C_TEXT, ML_DATUM);
     useFont(fXS);
-    text("höchste Last je Phase", M + 6, optBtn(3, 0).y + 44, C_DIM, ML_DATUM);
-    button(optBtn(3, 0), "-", false);
-    button(optBtn(3, 1), "+", false);
-    useFont(fT);
-    text(fmt(edBkpLim / 1000.0f, 1) + " kW", optBtn(3, 1).x + optBtn(3, 1).w + 10 + 0, optBtn(3, 0).y + 30, C_ACC_GRN,
-         ML_DATUM);
+    text("Reserve, Warnlimit, Phasen", M + 6, optBtn(3, 0).y + 44, C_DIM, ML_DATUM);
+    {
+      Rect b = { optBtn(3, 0).x, optBtn(3, 0).y, optBtn(3, 1).x + optBtn(3, 1).w - optBtn(3, 0).x, optBtn(3, 0).h };
+      String t = "Reserve " + (edBkpRes ? String(String(edBkpRes) + " %") : String("keine")) + " – " +
+                 fmt(edBkpLim / 1000.0f, 1) + " kW je Phase ...";
+      button(b, t, false, C_BTN, C_TEXT, true);
+    }
     useFont(fXS);
     text("Ausrichtung gilt sofort – Netzladung zählt bei Ja nicht als Verbrauch", M + 6,
          480 - M - 10, C_DIM, BL_DATUM);
@@ -3319,6 +3422,8 @@ static void saveSettings() {
   animOn = edAnim;
   gridChg = edGridChg;
   bkpLimW = edBkpLim;
+  bkpReserve = edBkpRes;
+  bkpWarn = edBkpWarn;
 
   prefs.begin(NVS_NS, false);
   prefs.putString("host", froniusHost);
@@ -3338,6 +3443,8 @@ static void saveSettings() {
   prefs.putBool("anim2", animOn);
   prefs.putBool("gridchg", gridChg);
   prefs.putUShort("bkplim", bkpLimW);
+  prefs.putUChar("bkpres", bkpReserve);
+  prefs.putUChar("bkpwarn", bkpWarn);
   prefs.end();
   Serial.printf("Einstellungen gespeichert: Fronius %s, WLAN %s, IP %s\n", froniusHost.c_str(),
                 wifiSsid.c_str(), ipFixed ? ipAddr.c_str() : "DHCP");
@@ -3468,6 +3575,7 @@ static void settingsTap(int x, int y) {
   needRedraw = true;
   if (picPage) { pictureTap(x, y); return; }
   if (nightPage) { nightTap(x, y); return; }
+  if (bkpPage) { bkpTap(x, y); return; }
   if (sdPage) { sdPageTap(x, y); return; }
   if (namePage >= 0) { nameTap(x, y); return; }
   if (xinvPage) { xinvTap(x, y); return; }
@@ -3549,8 +3657,8 @@ static void settingsTap(int x, int y) {
     if (hit(optBtn(1, 1), x, y)) { edAnim = true; return; }
     if (hit(optBtn(2, 0), x, y)) { edGridChg = false; return; }
     if (hit(optBtn(2, 1), x, y)) { edGridChg = true; return; }
-    if (hit(optBtn(3, 0), x, y)) { if (edBkpLim > 500) edBkpLim -= 250; return; }
-    if (hit(optBtn(3, 1), x, y)) { if (edBkpLim < 6000) edBkpLim += 250; return; }
+    if (y >= optBtn(3, 0).y && y < optBtn(3, 0).y + optBtn(3, 0).h && x >= optBtn(3, 0).x &&
+        x < optBtn(3, 1).x + optBtn(3, 1).w) { bkpPage = true; return; }
   } else if (edTab == 4) {
     for (int i = 0; i < 5; i++) if (hit(pollBtn(i), x, y)) { edPoll = POLL_CHOICES[i]; return; }
     if (hit(R_PIC, x, y)) { picPage = true; return; }
@@ -3926,6 +4034,7 @@ void loop() {
     wifiList = false;
     picPage = false;
     nightPage = false;
+    bkpPage = false;
     sdPage = false;
     needRedraw = true;
   }
