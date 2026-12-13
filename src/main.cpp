@@ -349,6 +349,8 @@ struct BattInfo {
   float  minSoc = NAN;             // min_soc – darunter entlaedt der Wechselrichter nicht
   float  maxSoc = NAN;             // max_soc
   float  soh = NAN;                // BAT_VALUE_STATE_OF_HEALTH_RELATIVE_U16 in %
+  float  bkpSet = NAN;             // LEGACY_MODE_BACKUP_OPERATION_SYNC_DM_SYSTEMS_U16: 1 = Notstrom eingerichtet
+                                   // (Nutzer-WR 0 -> 1 beim Einrichten, Wampi10 = 1; Reserve selbst steht nicht drin)
   // Zaehler des Wechselrichters (GEN24) in Wh – fuer genaue Tageswerte
   double cPv = NAN;                // PV (DC), Summe aller Strings
   double cBattIn = NAN;            // Batterie geladen
@@ -410,6 +412,8 @@ static float battUsableWh() { return battCapWh() * battSoh() / 100.0f; }
 static bool  battInBackup() { return flow.valid && flow.backup; }
 static bool  battLimitIsReserve() { return !battInBackup() && bkpReserve > 0 && bkpReserve > battMinSoc(); }
 static float battLimitSoc() { return battLimitIsReserve() ? (float)bkpReserve : battMinSoc(); }
+// Wechselrichter meldet "Notstrom eingerichtet", im Display ist aber keine Reserve eingetragen
+static bool  bkpSetNoReserve() { return battInfo.valid && battInfo.bkpSet >= 0.5f && bkpReserve == 0; }
 // davon jetzt noch entnehmbar (oberhalb der Grenze)
 static float battAvailWh(float soc) {
   if (isnan(soc)) return NAN;
@@ -1014,7 +1018,7 @@ static bool readBattInfo(const String& host, BattInfo& n) {
   }
   // Schluessel ohne Anfuehrungszeichen: einige stehen im Typenschild als \"...\" (escaped)
   enum { K_SOH, K_MINSOC, K_MAXSOC, K_CAP, K_PV1, K_PV2, K_PV3, K_PV4, K_BIN, K_BOUT,
-         K_P1, K_P2, K_P3, K_A1, K_A2, K_A3, K_V1, K_V2, K_V3, NK };
+         K_P1, K_P2, K_P3, K_A1, K_A2, K_A3, K_V1, K_V2, K_V3, K_BKPSET, NK };
   // Je nach Firmware heissen die Zaehler mit oder ohne Typ-Endung (_U64),
   // z. B. PV_ENERGYACTIVE_ACTIVE_SUM_01 oder PV_ENERGYACTIVE_ACTIVE_SUM_01_U64.
   struct Key { const char* s; uint8_t slot; };
@@ -1036,13 +1040,14 @@ static bool readBattInfo(const String& host, BattInfo& n) {
     { "ACBRIDGE_CURRENT_ACTIVE_MEAN_03\"", K_A3 }, { "ACBRIDGE_CURRENT_ACTIVE_MEAN_03_F32\"", K_A3 },
     { "ACBRIDGE_VOLTAGE_MEAN_01\"", K_V1 }, { "ACBRIDGE_VOLTAGE_MEAN_01_F32\"", K_V1 },
     { "ACBRIDGE_VOLTAGE_MEAN_02\"", K_V2 }, { "ACBRIDGE_VOLTAGE_MEAN_02_F32\"", K_V2 },
-    { "ACBRIDGE_VOLTAGE_MEAN_03\"", K_V3 }, { "ACBRIDGE_VOLTAGE_MEAN_03_F32\"", K_V3 } };
+    { "ACBRIDGE_VOLTAGE_MEAN_03\"", K_V3 }, { "ACBRIDGE_VOLTAGE_MEAN_03_F32\"", K_V3 },
+    { "LEGACY_MODE_BACKUP_OPERATION_SYNC_DM_SYSTEMS_U16\"", K_BKPSET } };
   static const int NKEYS = sizeof(KEYS) / sizeof(KEYS[0]);
   static size_t keyLen[NKEYS] = { 0 };
   if (!keyLen[0]) for (int k = 0; k < NKEYS; k++) keyLen[k] = strlen(KEYS[k].s);
   double val[NK];
   for (int k = 0; k < NK; k++) val[k] = NAN;
-  char win[48];
+  char win[64];                     // laengster Schluessel (LEGACY_MODE_...) hat 49 Zeichen
   size_t wl = 0;
   int want = -1;
   char num[24];
@@ -1085,6 +1090,7 @@ static bool readBattInfo(const String& host, BattInfo& n) {
   n.minSoc = val[K_MINSOC];
   n.maxSoc = val[K_MAXSOC];
   n.capWh  = val[K_CAP];
+  n.bkpSet = val[K_BKPSET];
   n.valid  = !isnan(val[K_SOH]) || !isnan(val[K_MINSOC]) || !isnan(val[K_CAP]);
   // Zaehler: Ws -> Wh; PV als Summe aller Strings
   double pv = NAN;
@@ -2359,6 +2365,9 @@ static void drawDetailBatt() {
     }
   }
 
+  if (bkpSetNoReserve())
+    boxNote(R_DL, R_DL.y + R_DL.h - 28, "Notstrom eingerichtet – Reserve eintragen: Zahnrad > Anzeige > Ersatzstrom");
+
   boxTitle(R_DR, "Speicher", C_ACC_GRN);
   if (storage.model.length()) {
     fitFont(storage.model, R_DR.w - 150, &fXS);
@@ -3003,7 +3012,15 @@ static void drawBkpPage() {
        M + 6, y + 22, C_DIM, ML_DATUM);
   text("Werte stehen im Wechselrichter unter Notstrom – bitte von dort abschreiben.", M + 6, y + 44, C_DIM,
        ML_DATUM);
-  text("Gespeichert wird mit \"Speichern\".", M + 6, y + 66, C_DIM, ML_DATUM);
+  String st = "Gespeichert wird mit \"Speichern\".";
+  uint16_t sc = C_DIM;
+  if (battInfo.valid && !isnan(battInfo.bkpSet)) {
+    bool on = battInfo.bkpSet >= 0.5f;
+    st += on ? "   Wechselrichter meldet: Notstrom eingerichtet" : "   Wechselrichter meldet: kein Notstrom";
+    if (on && edBkpRes == 0) sc = C_ACC_ORG;
+  }
+  fitFont(st, 800 - 2 * M - 12, &fXS);
+  text(st, M + 6, y + 66, sc, ML_DATUM);
 }
 
 static void bkpTap(int x, int y) {
