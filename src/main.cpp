@@ -3839,7 +3839,7 @@ void setup() {
 
   // Startbildschirm mindestens 2,5 s zeigen (bei schnellem WLAN sonst kaum lesbar)
   if (WiFi.status() == WL_CONNECTED) splash("WLAN verbunden – " + WiFi.localIP().toString());
-  while (millis() - splashSince < 2500) delay(20);
+  while (millis() - splashSince < 5000) delay(20);   // Startbildschirm mindestens 5 s (Nutzer 13.12.)
 
   lastTouchMs = millis();
   lastPoll = millis();
