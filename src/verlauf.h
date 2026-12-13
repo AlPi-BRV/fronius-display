@@ -996,21 +996,25 @@ static void histRow(int y, const char* name, const String& n, const String& u, c
   }
   text(name, r.x + 26, y, C_DIM, ML_DATUM);
 }
+static int histRowStep = 38;           // Zeilenabstand der Summen (enger, wenn die Zeile Ladestand dazukommt)
 static void histSumRow(int& y, const char* name, float wh, uint16_t col, const char* shortName = nullptr) {
   const Rect& r = R_HSUM;
   canvas.fillSmoothRoundRect(r.x + 14, y - 9, 5, 18, 2, col);
   String n, u;
   energyParts(wh, n, u);
   histRow(y, name, n, u, shortName);
-  y += 38;
+  y += histRowStep;
 }
 static void histPctRow(int& y, const char* name, float pct) {
   histRow(y, name, isnan(pct) ? String("--") : String((int)lroundf(pct)), "%");
-  y += 38;
+  y += histRowStep;
 }
 
-static void drawHistSum(const Agg& a, const String& title, const String& foot) {
+// socMin/socMax: Ladestand min/max des Tages in % (-1 = unbekannt, dann keine Zeile)
+static void drawHistSum(const Agg& a, const String& title, const String& foot, int socMin = -1, int socMax = -1) {
   const Rect& r = R_HSUM;
+  bool soc = socMin >= 0 && socMax >= 0;
+  histRowStep = soc ? 34 : 38;
   canvas.fillSmoothRoundRect(r.x, r.y, r.w, r.h, 14, C_TILE);
   fitFont(title, r.w - 28, &fT, &fS);
   text(title, r.x + 14, r.y + 24, C_SUN, ML_DATUM);
@@ -1030,6 +1034,11 @@ static void drawHistSum(const Agg& a, const String& title, const String& foot) {
   float eig = (pv > 1 && !isnan(exp)) ? constrain((1.0f - exp / pv) * 100.0f, 0.0f, 100.0f) : NAN;
   histPctRow(y, "Autarkie", aut);
   histPctRow(y, "Eigenverbr.", eig);
+  if (soc) {
+    canvas.fillSmoothRoundRect(r.x + 14, y - 9, 5, 18, 2, C_ACC_GRN);
+    histRow(y, "Ladestand", String(socMin) + "–" + String(socMax), "%", "Ladest.");
+    y += histRowStep;
+  }
   if (foot.length()) {
     fitFont(foot, r.w - 28, &fXS);
     text(foot, r.x + 14, r.y + r.h - 18, C_DIM, ML_DATUM);
@@ -1100,7 +1109,17 @@ static void drawHist() {
       if (a.n) foot = "aus Minutenwerten";
     }
     if (peakW > 0 && !foot.length()) foot = "Spitze PV " + powerText(peakW) + " um " + hhmm(peakMin);
-    drawHistSum(a, "Tag", foot);
+    // Ladestand min/max: aus tage.csv bzw. dem laufenden Tag, sonst aus den Minutenwerten (Mittel je Minute)
+    int smin = r ? r->socMin : -1, smax = r ? r->socMax : -1;
+    if ((smin < 0 || smax < 0) && curSoc) {
+      smin = smax = -1;
+      for (int i = 0; i < 1440; i++) {
+        if (curSoc[i] < 0) continue;
+        if (smin < 0 || curSoc[i] < smin) smin = curSoc[i];
+        if (smax < 0 || curSoc[i] > smax) smax = curSoc[i];
+      }
+    }
+    drawHistSum(a, "Tag", foot, smin, smax);
   } else {
     drawHistBars();
     uint32_t f, t;
