@@ -48,6 +48,12 @@
 #endif
 #define OTA_SUFFIX   "-ota.bin"
 #define GITHUB_REPO "AlPi-BRV/fronius-display"
+// Lizenzhinweis auf der Info-Seite – nur ein Hinweis, kein Schutz.
+// Fuer eine lizenzierte (kommerzielle) Fassung per build_flags ueberschreiben,
+// z. B. -DLICENSE_TEXT='"Kommerziell - Nr. 0001"'
+#ifndef LICENSE_TEXT
+#define LICENSE_TEXT "Nicht kommerziell"
+#endif
 #define UPDATE_CHECK_EVERY_MS (24UL * 60UL * 60UL * 1000UL)
 #define UPDATE_FIRST_CHECK_MS (60UL * 1000UL)
 #define UPDATE_RETRY_MS       (15UL * 60UL * 1000UL)
@@ -2404,13 +2410,14 @@ static String laufzeitText() {
 }
 
 // Zeile: Name links, Wert rechts – Wert so gross, wie er neben den Namen passt
-static int infoRow(const Rect& b, int y, const String& name, const String& val, uint16_t valCol = C_TEXT) {
+static int infoRow(const Rect& b, int y, const String& name, const String& val, uint16_t valCol = C_TEXT,
+                   int step = 46) {
   useFont(fS);
   int wn = canvas.textWidth(name);
   text(name, b.x + 18, y, C_DIM, ML_DATUM);
   fitFont(val, b.w - 36 - wn - 16, &fB, &fT, &fS);
   text(val, b.x + b.w - 18, y, valCol, MR_DATUM);
-  return y + 46;
+  return y + step;
 }
 
 static void infoLine(const Rect& b, int y, const String& s, uint16_t col) {
@@ -2422,19 +2429,21 @@ static void drawInfo() {
   pageHeader("Info", C_TEXT);
   boxTitle(R_DL, "Display für Fronius", C_SUN);
   int y = R_DL.y + 76;
-  y = infoRow(R_DL, y, "Version", FW_VERSION);
-  y = infoRow(R_DL, y, "CrowPanel", BOARD_NAME);
-  if (updateVersion.length()) y = infoRow(R_DL, y, "Update verfügbar", updateVersion, C_ACC_ORG);
-  canvas.drawFastHLine(R_DL.x + 18, y - 26, R_DL.w - 36, C_BTN);
-  y += 2;
+  const int RS = 40;    // Zeilenschritt links (rechts 46) – Platz fuer die Lizenzzeile
+  y = infoRow(R_DL, y, "Version", FW_VERSION, C_TEXT, RS);
+  y = infoRow(R_DL, y, "Lizenz", LICENSE_TEXT, C_TEXT, RS);
+  y = infoRow(R_DL, y, "CrowPanel", BOARD_NAME, C_TEXT, RS);
+  if (updateVersion.length()) y = infoRow(R_DL, y, "Update verfügbar", updateVersion, C_ACC_ORG, RS);
+  canvas.drawFastHLine(R_DL.x + 18, y - 22, R_DL.w - 36, C_BTN);
+  y += 4;
   infoLine(R_DL, y, "© 2026 Alexander Pietz (AlPi-BRV)", C_TEXT);
-  y += 40;
+  y += 36;
   infoLine(R_DL, y, "Lizenz PolyForm Noncommercial", C_TEXT);
   y += 28;
   infoLine(R_DL, y, "1.0.0 – private Nutzung frei,", C_DIM);
   y += 26;
   infoLine(R_DL, y, "kommerziell nur mit Zustimmung", C_DIM);
-  y += 40;
+  y += 36;
   infoLine(R_DL, y, "github.com/AlPi-BRV/fronius-display", C_ACC_BLUE);
 
   boxTitle(R_DR, "Gerät", C_ACC_BLUE);
