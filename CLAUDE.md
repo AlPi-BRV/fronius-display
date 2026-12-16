@@ -22,3 +22,7 @@ Regeln:
   eine offene Lizenz für das ganze Projekt erzwingen. Neue Bibliotheken im README-Abschnitt „Lizenz“ ergänzen.
 - Keinen fremden Code (z. B. aus Foren oder anderen Repos) einkopieren, dessen Lizenz unklar ist.
 - Beim Veröffentlichen eines Releases die Lizenz-Hinweise prüfen.
+
+## Commits
+
+- Commit-Nachrichten **ohne** `Claude-Session:`-Zeile (die Links wären öffentlich sichtbar). `Co-Authored-By` darf bleiben.
