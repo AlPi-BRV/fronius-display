@@ -19,6 +19,8 @@ Das Display holt sich die Werte per WLAN direkt vom Wechselrichter (Fronius Sola
 > **Status: 0.3.x – Testversionen.** Läuft auf dem 5" an einem Symo GEN24 mit
 > BYD-Batterie und zusätzlichem Hoymiles-Wechselrichter.
 
+📋 **Änderungen je Version:** [CHANGELOG.md](CHANGELOG.md)
+
 ## Installation
 
 1. Display per USB-C anschließen.
