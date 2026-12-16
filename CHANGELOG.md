@@ -2,7 +2,7 @@
 
 Neueste Version oben. Bis einschließlich v0.2.1 MIT-Lizenz, ab v0.2.2 PolyForm Noncommercial 1.0.0.
 
-## 0.3.0 – 24.12.2026
+## 0.3.0
 - **Verlauf auf SD-Karte** (microSD bis 32 GB, FAT32): neues Symbol in der Kopfzeile, Ansichten Tag / Woche / Monat / Jahr / Gesamt, Tageskurve mit PV, Verbrauch und Ladestand, Summen mit Autarkie und Eigenverbrauch
 - Daten als CSV-Dateien auf der Karte (Tageswerte und Minutenwerte), am PC z. B. mit Excel lesbar
 - Einstellungen → System → Verlauf: Karte einbinden, Karte formatieren (nur nicht lesbare Karten), Verlauf löschen, Testdaten zum Ausprobieren
@@ -13,42 +13,42 @@ Neueste Version oben. Bis einschließlich v0.2.1 MIT-Lizenz, ab v0.2.2 PolyForm 
 - Zu lange Namen in den Detailzeilen werden kleiner geschrieben statt in den Wert zu laufen; Verbrauch-Seite: „Netzbezug“
 - Hinweis auf der Verbrauch-Seite: eine Wallbox steckt im Hausverbrauch
 
-## 0.2.2 – 06.12.2026
+## 0.2.2
 - Eigene Namen für jeden Wechselrichter (z. B. „Ost / West“, „Süd“)
 - Info-Seite: Taste **i** in der Kopfzeile – Version, Display-Größe, Laufzeit, IP-Adressen, WLAN-Empfang, freier Speicher, Lizenz
 - Zeile „Zähler Wechselrichter heute“ entfernt (wird intern weiter für den Verbrauch genutzt)
 - Erste Version unter PolyForm Noncommercial 1.0.0
 
-## 0.2.1 – 28.11.2026
+## 0.2.1
 - Zähler des Wechselrichters werden geduldiger gelesen (langsame Antworten führten zu fehlenden Tageswerten)
 - Hinweis auf PV- und Batterie-Seite, warum keine Zählerwerte kommen
 - Werden die Zähler erst im Laufe des Tages gefunden, wird der Tagesbeginn zurückgerechnet
 
-## 0.2.0 – 28.11.2026
+## 0.2.0
 - Bis zu 4 weitere Fronius-Wechselrichter per IP (insgesamt 5), eigene Einstellungsseite mit Verbindungstest
 - Warnung in der Kopfzeile, wenn ein Erzeuger doppelt erfasst scheint
 - Ein bisher eingetragener zweiter Wechselrichter wird übernommen
 
-## 0.1.15 – 26.11.2026
+## 0.1.15
 - Tageswerte zurücksetzen (Einstellungen bleiben erhalten); Werkseinstellungen getrennt davon
 
-## 0.1.14 – 19.11.2026
+## 0.1.14
 - Zählerwerte auch mit neueren Bezeichnungen (Endung `_U64`)
 - Ersatzstrom-Anzeige: Kopfzeile „ERSATZSTROM“, Last je Phase mit Ampel
 - Einstellung: höchste Last je Phase im Ersatzstrom
 
-## 0.1.13 – 16.11.2026
+## 0.1.13
 - Tageswerte für PV und Batterie aus den Zählern des Wechselrichters – stimmen auch, wenn das Display zwischendurch aus war
 - Optional ein zweiter Fronius-Wechselrichter per IP
 - SnapINverter: Tageswert aus E_Day
 
-## 0.1.12 – 12.11.2026
+## 0.1.12
 - Einstellung „Netzladung“ (Batterie lädt aus dem Netz): Netzladung zählt dann nicht als Hausverbrauch
 
-## 0.1.11 – 09.11.2026
+## 0.1.11
 - Update-Prüfung zuverlässiger (kurze Abfragen statt großer Antwort)
 
-## 0.1.10 – 08.11.2026
+## 0.1.10
 - Nachtschaltung: kein kurzes Aufblitzen mehr beim Datenabruf
 
 ## 0.1.9
@@ -56,27 +56,27 @@ Neueste Version oben. Bis einschließlich v0.2.1 MIT-Lizenz, ab v0.2.2 PolyForm 
 - Eigene Batteriekapazität hat Vorrang (2 Nachkommastellen)
 - Nachtschaltung mit Zeitfenster und Helligkeit 10 % / 20 % / aus
 
-## 0.1.8 – 30.10.2026
+## 0.1.8
 - Ruhezustand wählbar: abdimmen oder schwarz; bei einer Störung bleibt das Fehlerbild sichtbar
 
-## 0.1.7 – 30.10.2026
+## 0.1.7
 - Fehlerbild bei WLAN- oder Wechselrichter-Ausfall, alte Werte werden ausgeblendet
 - Selbstständiges Neuverbinden; nach Stromausfall kein Hängenbleiben in den WLAN-Einstellungen
 
-## 0.1.6 – 28.10.2026
+## 0.1.6
 - Inhalt wie 0.1.5 (Release v0.1.5 zeigte versehentlich auf den Stand 0.1.4)
 
-## 0.1.5 – 28.10.2026
+## 0.1.5
 - Hinweistexte brechen um, statt über den Rand zu laufen
 
-## 0.1.4 – 28.10.2026
+## 0.1.4
 - Touch hängt nicht mehr (Einstellungen öffneten sich teils von allein)
 - Abfrage des Wechselrichters im Hintergrund – Bedienung bleibt flüssig
 
-## 0.1.3 – 28.10.2026
+## 0.1.3
 - Nur Build robuster, Firmware unverändert
 
-## 0.1.2 – 28.10.2026
+## 0.1.2
 - Pfeile statt großer Punkte im Energiefluss
 - Verbrauch aus Zählerständen
 - Installation per Web-Installer
@@ -84,5 +84,5 @@ Neueste Version oben. Bis einschließlich v0.2.1 MIT-Lizenz, ab v0.2.2 PolyForm 
 ## 0.1.1
 - Batteriespeicher wird automatisch erkannt
 
-## 0.1.0 – 22.10.2026
+## 0.1.0
 - Erste Version: Energiefluss, Tageswerte, Detailseiten, Einstellungen, Display um 180° drehbar
