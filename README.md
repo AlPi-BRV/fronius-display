@@ -2,8 +2,10 @@
 
 [![License: PolyForm Noncommercial](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue)](LICENSE)
 [![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-%E2%98%95-yellow)](https://buymeacoffee.com/alpi_brv)
+[![PayPal](https://img.shields.io/badge/PayPal-Spenden-00457C?logo=paypal)](https://paypal.me/AlPiBRV)
 
 <a href="https://buymeacoffee.com/alpi_brv"><img src="docs/images/coffee.png" alt="Buy me a coffee" width="200"></a>
+<a href="https://paypal.me/AlPiBRV"><img src="https://img.shields.io/badge/PayPal-Spenden-00457C?style=for-the-badge&logo=paypal" alt="PayPal" height="56"></a>
 
 Eigenständiges Touch-Display für **Fronius-Wechselrichter** (getestet: Symo GEN24) –
 auf einem günstigen ESP32-S3-Display, ohne ioBroker, Home Assistant oder Server.
