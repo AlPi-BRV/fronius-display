@@ -2035,7 +2035,7 @@ static void drawTodayPanel() {
   }
   y += 8;
   struct Bar { const char* name; float pct; uint16_t col; };
-  Bar bars[2] = { { "Autarkie", today.autarkie, C_ACC_GRN }, { "Eigenverbrauch", today.eigen, C_SUN } };
+  Bar bars[2] = { { "Autarkie (Tag)", today.autarkie, C_ACC_GRN }, { "Eigenverbr. (Tag)", today.eigen, C_SUN } };
   for (const Bar& b : bars) {
     useFont(fS);
     text(b.name, r.x + 16, y, C_DIM, ML_DATUM);
