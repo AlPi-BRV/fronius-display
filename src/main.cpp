@@ -203,6 +203,7 @@ static uint32_t pvMaxW     = 0;       // installierte PV-Leistung in W (0 = nich
 static uint32_t battWh     = 0;       // Batteriekapazitaet in Wh (0 = unbekannt)
 static bool     rot180     = false;   // Ausrichtung: um 180° gedreht
 static bool     animOn     = false;   // Energiefluss: false = Pfeile, true = laufende Punkte
+static bool     bigView    = false;   // Startseite: true = grosse Zahlen (Auge in der Kopfzeile)
 static uint8_t  brightPct  = BRIGHT_DEFAULT_PCT;
 static bool     sleepBlack = false;   // Ruhezustand: false = abdimmen, true = schwarz
 static bool     nightOn    = false;   // Nachtschaltung
@@ -251,6 +252,7 @@ static void loadSettings() {
   battWh     = prefs.getUInt("battwh", 0);
   rot180     = prefs.getBool("rot180", false);
   animOn     = prefs.getBool("anim2", false);
+  bigView    = prefs.getBool("bigview", false);
   brightPct  = prefs.getUChar("bright", BRIGHT_DEFAULT_PCT);
   if (brightPct < 10 || brightPct > 100) brightPct = BRIGHT_DEFAULT_PCT;
   sleepBlack = prefs.getBool("sleepblk", false);
@@ -1528,6 +1530,7 @@ static const int WIFI_X = 800 - M - 20;
 static const int INFO_X = WIFI_X - 44;
 static const Rect R_INFO   = { INFO_X - 26, 0, 52, HEAD };
 static const Rect R_HIST   = { 178, 0, 56, HEAD };   // Verlauf (neben dem Zahnrad, nur mit SD-Karte)
+static const Rect R_EYE    = { 240, 0, 56, HEAD };   // Auge: normale Ansicht <-> grosse Zahlen
 static const Rect R_YES    = { 140, 270, 240, 80 };
 static const Rect R_NO     = { 420, 270, 240, 80 };
 
@@ -1540,6 +1543,9 @@ static const int NODE_Y[4] = { HEAD + 82, HEAD + 82, HEAD + 330, HEAD + 330 };
 
 // Rechte Spalte "Heute"
 static const Rect R_TODAY = { 490, HEAD + 10, 300, 480 - HEAD - 20 };
+
+// Ansicht "Grosse Zahlen": vier Kacheln, Reihenfolge wie NODE_X/NODE_Y
+static Rect bigTile(int i) { return { M + (i % 2) * 395, HEAD + 4 + (i / 2) * 212, 385, 204 }; }
 
 // ---------------------------------------------------------------
 // Zeichnen – Bausteine
@@ -1602,6 +1608,13 @@ static void drawHistIcon(int cx, int cy, uint16_t col) {
   canvas.fillRect(cx - 13, cy + 2, 7, 10, col);
   canvas.fillRect(cx - 3, cy - 6, 7, 18, col);
   canvas.fillRect(cx + 7, cy - 12, 7, 24, col);
+}
+
+// Auge: Umschalter fuer die Ansicht mit grossen Zahlen
+static void drawEyeIcon(int cx, int cy, uint16_t col) {
+  canvas.fillArc(cx, cy + 9, 19, 21, 207, 333, col);
+  canvas.fillArc(cx, cy - 9, 19, 21, 27, 153, col);
+  canvas.fillSmoothCircle(cx, cy, 5, col);
 }
 
 static void drawWifi(int cx, int cy, int bars) {
@@ -1964,6 +1977,50 @@ static void drawFlow() {
   }
 }
 
+// Startseite mit grossen Zahlen: nur Erzeugung, Verbrauch, Netz und Ladestand
+static void drawBigTile(int i, const String& name, uint16_t col, const String& num, const String& unit,
+                        const String& state = "") {
+  Rect r = bigTile(i);
+  useFont(fB);
+  text(name, r.x + 76, r.y + 38, col, ML_DATUM);
+  if (state.length()) {
+    useFont(fT);
+    text(state, r.x + r.w - 18, r.y + 38, C_TEXT, MR_DATUM);
+  }
+  numUnit(num, unit, r.x + r.w / 2, r.y + 158, 0, fXL, fM, online() ? C_TEXT : C_DIM);
+}
+
+static void drawBigFlow() {
+  for (FlowLine& l : lines) l.active = false;   // hier gibt es keine Leitungen
+  for (int i = 0; i < 4; i++) {
+    Rect r = bigTile(i);
+    canvas.fillSmoothRoundRect(r.x, r.y, r.w, r.h, 14, C_TILE);
+  }
+  uint16_t gcol = gridColor(), bcol = flow.hasBatt ? C_ACC_GRN : C_DIM;
+  Rect p = bigTile(N_PV), h = bigTile(N_LOAD), g = bigTile(N_GRID), b = bigTile(N_BATT);
+  iconSun(p.x + 40, p.y + 38, C_SUN);
+  iconHouse(h.x + 40, h.y + 38, C_ACC_BLUE);
+  iconPylon(g.x + 40, g.y + 38, gcol);
+  iconBattery(b.x + 40, b.y + 38, flow.soc, bcol);
+
+  String n, u;
+  powerParts(pvTotalW(), n, u);
+  drawBigTile(N_PV, "Erzeugung", C_SUN, n, u);
+  powerParts(loadW(), n, u);
+  drawBigTile(N_LOAD, "Verbrauch", C_ACC_BLUE, n, u);
+  String gsub = "Netz";
+  if (!isnan(flow.pGrid) && fabsf(flow.pGrid) >= FLOW_MIN_W) gsub = flow.pGrid > 0 ? "Netzbezug" : "Einspeisung";
+  powerParts(flow.pGrid, n, u);
+  drawBigTile(N_GRID, gsub, gcol, n, u);
+  if (flow.hasBatt) {
+    String st;
+    if (!isnan(flow.pAkku) && fabsf(flow.pAkku) >= FLOW_MIN_W) st = flow.pAkku < 0 ? "lädt" : "entlädt";
+    drawBigTile(N_BATT, "Batterie", bcol, isnan(flow.soc) ? String("--") : String((int)lroundf(flow.soc)), "%", st);
+  } else {
+    drawBigTile(N_BATT, "keine Batterie", bcol, "--", "");
+  }
+}
+
 // Ersatzstrom: Ampel fuer die Last je Phase (gruen bis 80 %, orange bis 100 %, darueber rot)
 static uint16_t phaseColor(float w) {
   if (isnan(w)) return C_TEXT;
@@ -2089,6 +2146,7 @@ static void drawFlowHeader() {
   text("Fronius", M + 6, HEAD / 2, C_SUN, ML_DATUM);
   drawGear(R_GEAR.x + R_GEAR.w / 2, HEAD / 2, C_DIM, C_BG);
   if (sdOk) drawHistIcon(R_HIST.x + R_HIST.w / 2, HEAD / 2, C_DIM);
+  drawEyeIcon(R_EYE.x + R_EYE.w / 2, HEAD / 2, bigView ? C_SUN : C_DIM);
 
   drawWifi(WIFI_X, HEAD / 2 + 12, wifiBars());
   drawInfoIcon(INFO_X, HEAD / 2, C_DIM, C_BG);
@@ -2096,11 +2154,12 @@ static void drawFlowHeader() {
   String uz = uhrzeit();
   useFont(fT);
   if (millis() < toastUntil) {
-    fitFont(toastText, xr - 200, &fT, &fS);
+    fitFont(toastText, xr - (R_EYE.x + R_EYE.w) - 8, &fT, &fS, &fXS);
     text(toastText, xr, HEAD / 2, toastColor, MR_DATUM);
   } else if (WiFi.status() != WL_CONNECTED) {
     text("WLAN getrennt", xr, HEAD / 2, C_ACC_ORG, MR_DATUM);
   } else if (!online()) {
+    fitFont("Wechselrichter nicht erreichbar", xr - (R_EYE.x + R_EYE.w) - 8, &fT, &fS);
     text("Wechselrichter nicht erreichbar", xr, HEAD / 2, C_ACC_ORG, MR_DATUM);
   } else {
     text(uz, xr, HEAD / 2, C_DIM, MR_DATUM);
@@ -3724,6 +3783,8 @@ static void draw() {
     if (err != NE_NONE) {
       for (FlowLine& l : lines) l.active = false;   // keine laufenden Punkte ueber dem Fehlerbild
       drawErrorPanel(err);
+    } else if (bigView) {
+      drawBigFlow();
     } else {
       drawFlow();
       drawTodayPanel();
@@ -3804,6 +3865,10 @@ static void runAction(Action a) {
 // Beruehrung
 // ---------------------------------------------------------------
 static int nodeAt(int x, int y) {
+  if (bigView) {
+    for (int i = 0; i < 4; i++) if (hit(bigTile(i), x, y)) return i;
+    return -1;
+  }
   for (int i = 0; i < 4; i++) {
     int dx = x - NODE_X[i], dy = y - NODE_Y[i];
     if (dx * dx + dy * dy <= (R_OUT + 16) * (R_OUT + 16)) return i;
@@ -3838,12 +3903,20 @@ static void onTap(int x, int y) {
   if (hit(R_GEAR, x, y)) { openSettings(netError() == NE_WIFI ? 1 : 0); return; }
   if (hit(R_INFO, x, y)) { screen = SCR_INFO; needRedraw = true; return; }
   if (sdOk && hit(R_HIST, x, y)) { openHist(); return; }
+  if (hit(R_EYE, x, y)) {              // Ansicht umschalten, bleibt auch nach einem Neustart so
+    bigView = !bigView;
+    prefs.begin(NVS_NS, false);
+    prefs.putBool("bigview", bigView);
+    prefs.end();
+    needRedraw = true;
+    return;
+  }
   if (netError() != NE_NONE) return;   // Fehlerbild: nichts weiter bedienbar
   int n = nodeAt(x, y);
   if (n >= 0) {
     detailSel = n;
     screen = SCR_DETAIL;
-  } else if (hit(R_TODAY, x, y)) {
+  } else if (!bigView && hit(R_TODAY, x, y)) {
     detailSel = N_LOAD;
     screen = SCR_DETAIL;
   }
