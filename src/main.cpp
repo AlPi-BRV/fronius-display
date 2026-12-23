@@ -1987,7 +1987,7 @@ static void drawBigTile(int i, const String& name, uint16_t col, const String& n
     useFont(fT);
     text(state, r.x + r.w - 18, r.y + 38, C_TEXT, MR_DATUM);
   }
-  numUnit(num, unit, r.x + r.w / 2, r.y + 158, 0, fXL, fM, online() ? C_TEXT : C_DIM);
+  numUnit(num, unit, r.x + r.w / 2, r.y + 148, 0, fXL, fM, online() ? C_TEXT : C_DIM);
 }
 
 static void drawBigFlow() {
@@ -2016,6 +2016,14 @@ static void drawBigFlow() {
     String st;
     if (!isnan(flow.pAkku) && fabsf(flow.pAkku) >= FLOW_MIN_W) st = flow.pAkku < 0 ? "lädt" : "entlädt";
     drawBigTile(N_BATT, "Batterie", bcol, isnan(flow.soc) ? String("--") : String((int)lroundf(flow.soc)), "%", st);
+    // nutzbare Energie oberhalb von Reserve bzw. Entladegrenze (wie auf der Batterie-Seite)
+    float drin = battCapWh() > 0 ? battAvailWh(flow.soc) : NAN;
+    if (!isnan(drin)) {
+      energyParts(drin, n, u);
+      String s = (battLimitSoc() > 0 ? "noch entnehmbar " : "im Speicher ") + n + " " + u;
+      fitFont(s, b.w - 24, &fT, &fS);
+      text(s, b.x + b.w / 2, b.y + 178, online() ? C_ACC_GRN : C_DIM, MC_DATUM);
+    }
   } else {
     drawBigTile(N_BATT, "keine Batterie", bcol, "--", "");
   }
