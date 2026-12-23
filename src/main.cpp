@@ -2020,7 +2020,7 @@ static void drawBigFlow() {
     float drin = battCapWh() > 0 ? battAvailWh(flow.soc) : NAN;
     if (!isnan(drin)) {
       energyParts(drin, n, u);
-      String s = (battLimitSoc() > 0 ? "noch entnehmbar " : "im Speicher ") + n + " " + u;
+      String s = (battLimitSoc() > 0 ? "entnehmbar " : "im Speicher ") + n + " " + u;
       fitFont(s, b.w - 24, &fT, &fS);
       text(s, b.x + b.w / 2, b.y + 178, online() ? C_ACC_GRN : C_DIM, MC_DATUM);
     }
