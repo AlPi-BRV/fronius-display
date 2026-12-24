@@ -36,28 +36,53 @@ des Wechselrichters eintragen, *Speichern*.
 
 *Startseite auf dem 5" – Energiefluss und Tageswerte*
 
+| Große Zahlen (Auge in der Kopfzeile) | Verlauf – Tag |
+|---|---|
+| ![Große Zahlen (Auge in der Kopfzeile)](docs/images/grosse-zahlen.jpg) | ![Verlauf – Tag](docs/images/verlauf-tag.jpg) |
+
 | Photovoltaik | Netz mit Phasen |
 |---|---|
-| ![Photovoltaik](docs/images/pv.jpg) | ![Netz](docs/images/netz.jpg) |
+| ![Photovoltaik](docs/images/pv.jpg) | ![Netz mit Phasen](docs/images/netz.jpg) |
 
 | Batterie | Verbraucher |
 |---|---|
 | ![Batterie](docs/images/batterie.jpg) | ![Verbraucher](docs/images/verbraucher.jpg) |
 
 <details>
-<summary>Einstellungen (Bilder)</summary>
+<summary>Verlauf: Woche, Monat, Jahr, Gesamt (Bilder)</summary>
 
-| Fronius | WLAN |
+| Woche | Monat |
 |---|---|
-| ![Einstellungen Fronius](docs/images/einstellungen-fronius.jpg) | ![WLAN](docs/images/wlan.jpg) |
+| ![Woche](docs/images/verlauf-woche.jpg) | ![Monat](docs/images/verlauf-monat.jpg) |
 
-| IP | Anzeige |
+| Jahr | Gesamt |
 |---|---|
-| ![IP](docs/images/ip.jpg) | ![Anzeige](docs/images/anzeige.jpg) |
+| ![Jahr](docs/images/verlauf-jahr.jpg) | ![Gesamt](docs/images/verlauf-gesamt.jpg) |
 
-| System | |
+</details>
+
+<details>
+<summary>Einstellungen und Info (Bilder)</summary>
+
+| Fronius | Weitere Wechselrichter |
 |---|---|
-| ![System](docs/images/system.jpg) | |
+| ![Fronius](docs/images/einstellungen-fronius.jpg) | ![Weitere Wechselrichter](docs/images/weitere-wr.jpg) |
+
+| WLAN | IP |
+|---|---|
+| ![WLAN](docs/images/wlan.jpg) | ![IP](docs/images/ip.jpg) |
+
+| Anzeige | System |
+|---|---|
+| ![Anzeige](docs/images/anzeige.jpg) | ![System](docs/images/system.jpg) |
+
+| Nachtschaltung | SD-Karte |
+|---|---|
+| ![Nachtschaltung](docs/images/nachtschaltung.jpg) | ![SD-Karte](docs/images/sd-karte.jpg) |
+
+| Info | |
+|---|---|
+| ![Info](docs/images/info.jpg) | |
 
 </details>
 
@@ -87,8 +112,12 @@ des Wechselrichters eintragen, *Speichern*.
 - **Verlauf auf SD-Karte (ab 0.3.0):** Mit eingesteckter microSD erscheint neben dem Zahnrad ein
   Balken-Symbol – Tageskurve (PV, Verbrauch, Ladestand) sowie Woche, Monat, Jahr und Gesamt als Balken,
   jeweils mit Summen und Autarkie. Siehe [Verlauf (SD-Karte)](#verlauf-sd-karte)
+- **Große Zahlen (ab 0.3.1):** Das **Auge** in der Kopfzeile schaltet auf vier große Kacheln um –
+  Erzeugung, Verbrauch, Netz und Batterie (mit entnehmbarer Energie), auch aus der Entfernung gut
+  ablesbar. Antippen einer Kachel öffnet wie gewohnt die Details. Nochmal auf das Auge tippen bringt
+  den Energiefluss zurück; die gewählte Ansicht bleibt auch nach einem Neustart
 - **Info-Seite:** Taste **i** oben rechts zwischen Uhrzeit und WLAN-Symbol – Firmware-Version,
-  Urheber, Lizenz, Projektseite sowie Laufzeit, Display-IP, WLAN-Stärke und freier Speicher
+  Urheber, Lizenz, Projektseite sowie Laufzeit, Display-IP, WLAN-Stärke, freier Speicher und SD-Karte
 - **Ausrichtung wählbar:** USB-Anschluss links oder rechts (Drehung um 180°) –
   wirkt sofort, Bild und Touch drehen sich mit
 - **Einrichtung komplett am Display:** WLAN, feste IP oder DHCP, IP des Wechselrichters,
@@ -110,9 +139,19 @@ des Wechselrichters eintragen, *Speichern*.
   „ERSATZSTROM“, und statt „Heute“ zeigt die Startseite die Last je Phase mit Ampel
   (grün / orange ab 80 % / rot ab der Grenze), den Ladestand und wie lange die Batterie bei der
   jetzigen Last noch reicht. Die Netz-Seite zeigt dann Spannung, Strom und Leistung je Phase am
-  Wechselrichter. Grenze je Phase unter Einstellungen → Anzeige → Ersatzstrom (Standard 2,0 kW,
-  z. B. GEN24 6.0 ≈ 2 kW je Phase – Datenblatt des eigenen Wechselrichters beachten). Damit das
+  Wechselrichter. Damit das
   Display im Ernstfall läuft, müssen WLAN und Router mit Strom versorgt sein (Ersatzstromkreis oder USV)
+- **Einstellungen für Ersatzstrom (ab 0.3.1)** unter Einstellungen → Anzeige → Ersatzstrom. Reserve und
+  Warnlimit liefert die Solar API nicht, deshalb bitte die Werte vom Wechselrichter (Notstrom) abschreiben:
+  - **Reserve** – so weit entlädt der Wechselrichter die Batterie im Normalbetrieb. „Noch entnehmbar“ und
+    die Restzeit rechnen dann bis zur Reserve. Im Ersatzstrom ist sie frei, dann gilt die Entladegrenze
+    des Speichers
+  - **Warnlimit** – ab diesem Ladestand wird die Anzeige im Ersatzstrom orange
+  - **Grenze je Phase** – für die Ampel (Standard 2,0 kW, z. B. GEN24 6.0 ≈ 2 kW je Phase – Datenblatt des
+    eigenen Wechselrichters beachten)
+
+  Meldet der Wechselrichter, dass Notstrom eingerichtet ist, und es ist keine Reserve eingetragen,
+  erinnert die Batterie-Seite daran
 - **Störungen auf einen Blick:** Ist das WLAN weg, erscheint ein großes durchgestrichenes WLAN-Symbol,
   antwortet der Wechselrichter nicht, das durchgestrichene Wechselrichter-Symbol. Veraltete Werte werden
   so lange ausgeblendet. Das Display verbindet sich selbst neu – auch wenn der Router nach einem
@@ -159,7 +198,8 @@ Eine lesbare Karte wird dabei nie formatiert. **Verlauf löschen** entfernt nur 
 
 - **Tag** – Kurve über 24 Stunden: PV als Fläche, Verbrauch als Linie, Ladestand der Batterie (rechte Skala)
 - **Woche / Monat / Jahr / Gesamt** – Balken für PV-Ertrag und Verbrauch
-- Rechts jeweils die Summen: PV-Ertrag, Verbrauch, Netzbezug, Einspeisung, Batterie, Autarkie, Eigenverbrauch
+- Rechts jeweils die Summen: PV-Ertrag, Verbrauch, Netzbezug, Einspeisung, Batterie, Autarkie, Eigenverbrauch;
+  in der Tagesansicht ab 0.3.1 auch der niedrigste und höchste Ladestand
 - Mit **<** und **>** blättern, Tipp auf den Zeitraum springt zurück zu heute, Tipp auf einen Balken öffnet
   den Tag, den Monat bzw. das Jahr darunter
 
@@ -167,7 +207,7 @@ Eine lesbare Karte wird dabei nie formatiert. **Verlauf löschen** entfernt nur 
 
 | Datei | Inhalt |
 |---|---|
-| `/verlauf/tage.csv` | ein Satz je Tag: PV, Verbrauch, Netzbezug, Einspeisung, Batterie geladen/entladen (kWh) |
+| `/verlauf/tage.csv` | ein Satz je Tag: PV, Verbrauch, Netzbezug, Einspeisung, Batterie geladen/entladen, Netz in Batterie (kWh), Ladestand min/max (%) |
 | `/verlauf/JJJJ/MM/TT.csv` | Minutenwerte des Tages: PV, Verbrauch, Netz (+ Bezug / − Einspeisung), Batterie (+ entladen / − laden) in W, Ladestand in % |
 | `/verlauf/heute.csv` | der laufende Tag, alle 5 Minuten gesichert |
 
@@ -232,6 +272,7 @@ Erscheint dort JSON, ist alles bereit.
 - **Zahnrad** oder Kopfzeile 2 Sekunden halten → Einstellungen
 - **i** oben rechts (zwischen Uhrzeit und WLAN-Symbol) → Info-Seite
 - **Balken** neben dem Zahnrad (nur mit SD-Karte) → Verlauf
+- **Auge** in der Kopfzeile → große Zahlen ein/aus
 - Auf einer Detail- oder der Info-Seite irgendwohin tippen → zurück
 
 | Reiter | Inhalt |
@@ -239,7 +280,7 @@ Erscheint dort JSON, ist alles bereit.
 | Fronius | IP des Wechselrichters, *Weitere WR* (Haken, dann Seite mit bis zu 4 IPs, je einem Knopf *Name* und eigenem *Verbindung testen*), PV-Leistung (kWp), Batterie (kWh), *Verbindung testen*, *Name* des ersten Wechselrichters |
 | WLAN | Netz suchen und wählen, WLAN-Passwort |
 | IP | Automatisch (DHCP) oder feste IP |
-| Anzeige | Ausrichtung (normal / 180° gedreht), Flussrichtung als Pfeile oder laufende Punkte, Netzladung der Batterie Nein/Ja, Ersatzstrom: höchste Last je Phase |
+| Anzeige | Ausrichtung (normal / 180° gedreht), Flussrichtung als Pfeile oder laufende Punkte, Netzladung der Batterie Nein/Ja, Ersatzstrom (Reserve, Warnlimit, Grenze je Phase) |
 | System | Abfrageintervall (2 s bis 1 min), Update, Helligkeit & Kontrast, Nachtschaltung, Werkseinstellungen, *Tageswerte* zurücksetzen (nur die Werte von heute, Einstellungen bleiben), *SD-Karte* (Status, Karte einbinden, Verlauf löschen bzw. Karte formatieren, Testdaten) |
 
 ## Hardware

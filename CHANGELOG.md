@@ -2,6 +2,15 @@
 
 Neueste Version oben. Bis einschließlich v0.2.1 MIT-Lizenz, ab v0.2.2 PolyForm Noncommercial 1.0.0.
 
+## 0.3.1
+- **Große Zahlen:** Auge in der Kopfzeile schaltet auf vier große Kacheln um (Erzeugung, Verbrauch, Netz, Batterie mit entnehmbarer Energie)
+- **Ersatzstrom:** eigene Seite für Reserve, Warnlimit und Grenze je Phase; entnehmbare Energie und Restzeit rechnen bis zur Reserve
+- Hinweis auf der Batterie-Seite, wenn Notstrom eingerichtet, aber keine Reserve eingetragen ist
+- Verlauf, Tagesansicht: niedrigster und höchster Ladestand
+- Info-Seite: Zeile „Lizenz“
+- Knopf „Update installieren“ besser lesbar (schwarze Schrift)
+- README mit neuen Bildern
+
 ## 0.3.0
 - **Verlauf auf SD-Karte** (microSD bis 32 GB, FAT32): neues Symbol in der Kopfzeile, Ansichten Tag / Woche / Monat / Jahr / Gesamt, Tageskurve mit PV, Verbrauch und Ladestand, Summen mit Autarkie und Eigenverbrauch
 - Daten als CSV-Dateien auf der Karte (Tageswerte und Minutenwerte), am PC z. B. mit Excel lesbar
