@@ -35,32 +35,60 @@ des Wechselrichters eintragen, *Speichern*.
 
 ## Bilder
 
+*Die Fotos zeigen Version 0.3.1. Die großen Zahlen (Auge in der Kopfzeile) und die Einstellungen für Ersatzstrom
+(Reserve, Warnlimit) gibt es ab 0.3.1 – geplant zum Jahreswechsel.*
+
 ![Energiefluss](docs/images/energiefluss.jpg)
 
 *Startseite auf dem 5" – Energiefluss und Tageswerte*
 
+| Große Zahlen – Auge antippen (ab 0.3.1) | Verlauf – Tag |
+|---|---|
+| ![Große Zahlen (Auge in der Kopfzeile)](docs/images/grosse-zahlen.jpg) | ![Verlauf – Tag](docs/images/verlauf-tag.jpg) |
+
 | Photovoltaik | Netz mit Phasen |
 |---|---|
-| ![Photovoltaik](docs/images/pv.jpg) | ![Netz](docs/images/netz.jpg) |
+| ![Photovoltaik](docs/images/pv.jpg) | ![Netz mit Phasen](docs/images/netz.jpg) |
 
 | Batterie | Verbraucher |
 |---|---|
 | ![Batterie](docs/images/batterie.jpg) | ![Verbraucher](docs/images/verbraucher.jpg) |
 
 <details>
-<summary>Einstellungen (Bilder)</summary>
+<summary>Verlauf: Woche, Monat, Jahr, Gesamt (Bilder)</summary>
 
-| Fronius | WLAN |
+| Woche | Monat |
 |---|---|
-| ![Einstellungen Fronius](docs/images/einstellungen-fronius.jpg) | ![WLAN](docs/images/wlan.jpg) |
+| ![Woche](docs/images/verlauf-woche.jpg) | ![Monat](docs/images/verlauf-monat.jpg) |
 
-| IP | Anzeige |
+| Jahr | Gesamt |
 |---|---|
-| ![IP](docs/images/ip.jpg) | ![Anzeige](docs/images/anzeige.jpg) |
+| ![Jahr](docs/images/verlauf-jahr.jpg) | ![Gesamt](docs/images/verlauf-gesamt.jpg) |
 
-| System | |
+</details>
+
+<details>
+<summary>Einstellungen und Info (Bilder)</summary>
+
+| Fronius | Weitere Wechselrichter |
 |---|---|
-| ![System](docs/images/system.jpg) | |
+| ![Fronius](docs/images/einstellungen-fronius.jpg) | ![Weitere Wechselrichter](docs/images/weitere-wr.jpg) |
+
+| WLAN | IP |
+|---|---|
+| ![WLAN](docs/images/wlan.jpg) | ![IP](docs/images/ip.jpg) |
+
+| Anzeige | System |
+|---|---|
+| ![Anzeige](docs/images/anzeige.jpg) | ![System](docs/images/system.jpg) |
+
+| Nachtschaltung | SD-Karte |
+|---|---|
+| ![Nachtschaltung](docs/images/nachtschaltung.jpg) | ![SD-Karte](docs/images/sd-karte.jpg) |
+
+| Info | |
+|---|---|
+| ![Info](docs/images/info.jpg) | |
 
 </details>
 
