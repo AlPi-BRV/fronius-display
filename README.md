@@ -7,7 +7,7 @@
 <a href="https://buymeacoffee.com/alpi_brv"><img src="docs/images/coffee.png" alt="Buy me a coffee" width="200"></a>
 <a href="https://paypal.me/AlPiBRV"><img src="docs/images/paypal.png" alt="Coffee via PayPal" width="200"></a>
 
-Eigenständiges Touch-Display für **Fronius-Wechselrichter** (getestet: Symo GEN24) –
+Eigenständiges Touch-Display für **Fronius-Wechselrichter** (getestet mit GEN24 und SnapINverter mit Datenmodul) –
 auf einem günstigen ESP32-S3-Display, ohne ioBroker, Home Assistant oder Server.
 Das Display holt sich die Werte per WLAN direkt vom Wechselrichter (Fronius Solar API).
 
@@ -18,6 +18,9 @@ Das Display holt sich die Werte per WLAN direkt vom Wechselrichter (Fronius Sola
 
 > **Status: 0.3.x – Testversionen.** Läuft auf dem 5" an einem Symo GEN24 mit
 > BYD-Batterie und zusätzlichem Hoymiles-Wechselrichter.
+>
+> **Getestet mit:** GEN24 (auch zwei Stück) sowie SnapINverter mit Datenmodul (Datamanager) als weitere
+> Wechselrichter – z. B. 1× GEN24 + 3× Symo. Danke an die Tester im Photovoltaikforum!
 
 📋 **Änderungen je Version:** [CHANGELOG.md](CHANGELOG.md)
 
