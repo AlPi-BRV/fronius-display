@@ -3388,7 +3388,7 @@ static void drawSettingsBody() {
     useFont(fS);
     text("CrowPanel " BOARD_NAME, M + 6, R_UPD.y + 46, C_DIM, ML_DATUM);
     if (updateVersion.length())
-      button(R_UPD, "Update " + updateVersion + " installieren", false, C_BTN_SEL, C_ACC_GRN);
+      button(R_UPD, "Update " + updateVersion + " installieren", false, C_BTN_SEL, C_SEL_TXT);
     else
       button(R_UPD, "Nach Update suchen", false);
     useFont(fT);
