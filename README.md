@@ -16,7 +16,7 @@ Das Display holt sich die Werte per WLAN direkt vom Wechselrichter (Fronius Sola
 
 💬 **Diskussion:** [Thread im Photovoltaikforum](https://www.photovoltaikforum.com/thread/265604-eigenst%C3%A4ndiges-touch-display-f%C3%BCr-fronius-gen24-open-source-ohne-server/)
 
-> **Status: 0.3.x – Testversionen.** Läuft auf dem 5" an einem Symo GEN24 mit
+> **Status: Version 1.0.** Läuft im Dauerbetrieb auf dem 5" an einem Symo GEN24 mit
 > BYD-Batterie und zusätzlichem Hoymiles-Wechselrichter.
 >
 > **Getestet mit:** GEN24 (auch zwei Stück) sowie SnapINverter mit Datenmodul (Datamanager) als weitere
@@ -35,14 +35,11 @@ des Wechselrichters eintragen, *Speichern*.
 
 ## Bilder
 
-*Die Fotos zeigen Version 0.3.1. Die großen Zahlen (Auge in der Kopfzeile) und die Einstellungen für Ersatzstrom
-(Reserve, Warnlimit) gibt es ab 0.3.1 – geplant zum Jahreswechsel.*
-
 ![Energiefluss](docs/images/energiefluss.jpg)
 
 *Startseite auf dem 5" – Energiefluss und Tageswerte*
 
-| Große Zahlen – Auge antippen (ab 0.3.1) | Verlauf – Tag |
+| Große Zahlen – Auge antippen | Verlauf – Tag |
 |---|---|
 | ![Große Zahlen (Auge in der Kopfzeile)](docs/images/grosse-zahlen.jpg) | ![Verlauf – Tag](docs/images/verlauf-tag.jpg) |
 
@@ -115,10 +112,10 @@ des Wechselrichters eintragen, *Speichern*.
   Mehr wird es nicht geben – siehe [Mehrere Fronius-Wechselrichter](#mehrere-fronius-wechselrichter)
 - **Eigene Namen für die Wechselrichter:** z. B. „Garage“ oder „Dach Süd“ statt „Wechselrichter 2“ –
   per Bildschirmtastatur, höchstens 16 Zeichen; leer lassen = „Wechselrichter 1 … 5“
-- **Verlauf auf SD-Karte (ab 0.3.0):** Mit eingesteckter microSD erscheint neben dem Zahnrad ein
+- **Verlauf auf SD-Karte:** Mit eingesteckter microSD erscheint neben dem Zahnrad ein
   Balken-Symbol – Tageskurve (PV, Verbrauch, Ladestand) sowie Woche, Monat, Jahr und Gesamt als Balken,
   jeweils mit Summen und Autarkie. Siehe [Verlauf (SD-Karte)](#verlauf-sd-karte)
-- **Große Zahlen (ab 0.3.1):** Das **Auge** in der Kopfzeile schaltet auf vier große Kacheln um –
+- **Große Zahlen (ab 1.0):** Das **Auge** in der Kopfzeile schaltet auf vier große Kacheln um –
   Erzeugung, Verbrauch, Netz und Batterie (mit entnehmbarer Energie), auch aus der Entfernung gut
   ablesbar. Antippen einer Kachel öffnet wie gewohnt die Details. Nochmal auf das Auge tippen bringt
   den Energiefluss zurück; die gewählte Ansicht bleibt auch nach einem Neustart
@@ -147,7 +144,7 @@ des Wechselrichters eintragen, *Speichern*.
   jetzigen Last noch reicht. Die Netz-Seite zeigt dann Spannung, Strom und Leistung je Phase am
   Wechselrichter. Damit das
   Display im Ernstfall läuft, müssen WLAN und Router mit Strom versorgt sein (Ersatzstromkreis oder USV)
-- **Einstellungen für Ersatzstrom (ab 0.3.1)** unter Einstellungen → Anzeige → Ersatzstrom. Reserve und
+- **Einstellungen für Ersatzstrom (ab 1.0)** unter Einstellungen → Anzeige → Ersatzstrom. Reserve und
   Warnlimit liefert die Solar API nicht, deshalb bitte die Werte vom Wechselrichter (Notstrom) abschreiben:
   - **Reserve** – so weit entlädt der Wechselrichter die Batterie im Normalbetrieb. „Noch entnehmbar“ und
     die Restzeit rechnen dann bis zur Reserve. Im Ersatzstrom ist sie frei, dann gilt die Entladegrenze
@@ -189,6 +186,10 @@ Stromausfall, Neustart und Updates. Die zählerbasierten Werte stimmen auch, wen
 Display zwischendurch aus war; bei den Näherungswerten fehlt die Zeit ohne Strom.
 Startet das Display mitten am Tag zum ersten Mal, zeigt „Heute“ die Werte *seit* dieser Uhrzeit.
 
+**Bekannte Abweichung:** Lädt die Batterie am GEN24 auch mit Strom aus einem anderen Wechselrichter, zählt das
+zurzeit als Hausverbrauch – der Verbrauch ist dann etwas zu hoch (bei einem Tester etwa 0,5 kWh am Tag).
+Eine Korrektur ist geplant.
+
 ## Verlauf (SD-Karte)
 
 Ab 0.3.0 schreibt das Display einen Verlauf auf eine **microSD-Karte** im Steckplatz des CrowPanels.
@@ -205,7 +206,7 @@ Eine lesbare Karte wird dabei nie formatiert. **Verlauf löschen** entfernt nur 
 - **Tag** – Kurve über 24 Stunden: PV als Fläche, Verbrauch als Linie, Ladestand der Batterie (rechte Skala)
 - **Woche / Monat / Jahr / Gesamt** – Balken für PV-Ertrag und Verbrauch
 - Rechts jeweils die Summen: PV-Ertrag, Verbrauch, Netzbezug, Einspeisung, Batterie, Autarkie, Eigenverbrauch;
-  in der Tagesansicht ab 0.3.1 auch der niedrigste und höchste Ladestand
+  in der Tagesansicht ab 1.0 auch der niedrigste und höchste Ladestand
 - Mit **<** und **>** blättern, Tipp auf den Zeitraum springt zurück zu heute, Tipp auf einen Balken öffnet
   den Tag, den Monat bzw. das Jahr darunter
 

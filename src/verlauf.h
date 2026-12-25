@@ -182,7 +182,7 @@ struct DayRec {
   uint16_t startMin = 0;          // ab dieser Minute gezaehlt (Display erst im Laufe des Tages gestartet)
   float    v[HV_N] = { NAN, NAN, NAN, NAN, NAN, NAN, NAN };   // Wh
   int8_t   socMin = -1, socMax = -1;   // Ladestand min/max des Tages in %, -1 = unbekannt (ab 0.3.0 gespeichert,
-                                       // Anzeige ab 0.3.1; aeltere Zeilen ohne diese Spalten bleiben lesbar)
+                                       // Anzeige ab 1.0.0; aeltere Zeilen ohne diese Spalten bleiben lesbar)
 };
 static DayRec histCur;            // laufender Tag
 

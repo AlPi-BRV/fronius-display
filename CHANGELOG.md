@@ -2,7 +2,9 @@
 
 Neueste Version oben. Bis einschließlich v0.2.1 MIT-Lizenz, ab v0.2.2 PolyForm Noncommercial 1.0.0.
 
-## 0.3.1
+## 1.0.0
+Ziel erreicht: ein schneller Blick, und man weiß, was die PV-Anlage gerade macht.
+
 - **Große Zahlen:** Auge in der Kopfzeile schaltet auf vier große Kacheln um (Erzeugung, Verbrauch, Netz, Batterie mit entnehmbarer Energie)
 - **Ersatzstrom:** eigene Seite für Reserve, Warnlimit und Grenze je Phase; entnehmbare Energie und Restzeit rechnen bis zur Reserve
 - Hinweis auf der Batterie-Seite, wenn Notstrom eingerichtet, aber keine Reserve eingetragen ist
