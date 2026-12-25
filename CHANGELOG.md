@@ -9,6 +9,7 @@ Ziel erreicht: ein schneller Blick, und man weiß, was die PV-Anlage gerade mach
 - **Ersatzstrom:** eigene Seite für Reserve, Warnlimit und Grenze je Phase; entnehmbare Energie und Restzeit rechnen bis zur Reserve
 - Hinweis auf der Batterie-Seite, wenn Notstrom eingerichtet, aber keine Reserve eingetragen ist
 - Verlauf, Tagesansicht: niedrigster und höchster Ladestand
+- SD-Karte: „Karte formatieren“ geht jetzt auch bei lesbaren Karten (ersetzt „Verlauf löschen“)
 - Info-Seite: Zeile „Lizenz“
 - Knopf „Update installieren“ besser lesbar (schwarze Schrift)
 - README mit neuen Bildern

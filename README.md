@@ -197,9 +197,8 @@ Empfohlen: **microSDHC bis 32 GB, formatiert mit FAT32** (größere Karten sind 
 auf FAT32 umformatieren). Die Karte am besten bei ausgeschaltetem Display einstecken oder entnehmen;
 eingesteckt im laufenden Betrieb: *Einstellungen → System → SD-Karte → Karte einbinden*.
 
-Lässt sich die Karte nicht einbinden (z. B. exFAT bei Karten über 32 GB, leer oder unlesbar), erscheint dort
-**Karte formatieren** – das Display legt dann FAT32 an (nach Rückfrage; alle Daten auf der Karte werden gelöscht).
-Eine lesbare Karte wird dabei nie formatiert. **Verlauf löschen** entfernt nur den Ordner `verlauf`.
+**Karte formatieren** legt FAT32 neu an und löscht dabei nach Rückfrage **alle** Daten auf der Karte, auch den
+Verlauf. Das hilft bei Karten, die sich nicht einbinden lassen (z. B. exFAT, leer oder unlesbar) oder Fehler melden.
 
 **Anzeige:** Balken-Symbol neben dem Zahnrad (nur mit Karte sichtbar).
 
@@ -288,7 +287,7 @@ Erscheint dort JSON, ist alles bereit.
 | WLAN | Netz suchen und wählen, WLAN-Passwort |
 | IP | Automatisch (DHCP) oder feste IP |
 | Anzeige | Ausrichtung (normal / 180° gedreht), Flussrichtung als Pfeile oder laufende Punkte, Netzladung der Batterie Nein/Ja, Ersatzstrom (Reserve, Warnlimit, Grenze je Phase) |
-| System | Abfrageintervall (2 s bis 1 min), Update, Helligkeit & Kontrast, Nachtschaltung, Werkseinstellungen, *Tageswerte* zurücksetzen (nur die Werte von heute, Einstellungen bleiben), *SD-Karte* (Status, Karte einbinden, Verlauf löschen bzw. Karte formatieren, Testdaten) |
+| System | Abfrageintervall (2 s bis 1 min), Update, Helligkeit & Kontrast, Nachtschaltung, Werkseinstellungen, *Tageswerte* zurücksetzen (nur die Werte von heute, Einstellungen bleiben), *SD-Karte* (Status, Karte einbinden, Karte formatieren, Testdaten) |
 
 ## Hardware
 

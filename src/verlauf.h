@@ -555,43 +555,48 @@ static void histAfterMount() {
   }
 }
 
-// Karte formatieren (FAT32) – nur wenn sie sich nicht einbinden laesst (exFAT, leer, unlesbar).
-// SD.begin(..., format_if_empty = true) formatiert ausschliesslich, wenn kein lesbares FAT gefunden wird:
-// eine funktionierende Karte wird dadurch nie geloescht.
+// Karte formatieren (FAT32) – immer erst nach Rueckfrage, loescht alles auf der Karte.
+// SD.begin(..., format_if_empty = true) formatiert nur, wenn kein lesbares FAT gefunden wird. Bei einer
+// lesbaren Karte wird deshalb vorher der erste Sektor geleert. Klappt es nicht, langsamer noch einmal.
+static bool sdFormat() {
+  static uint8_t zero[512];                              // bleibt immer 0
+  for (int i = 0; i < 3; i++) {
+    if (i && sdHz < SD_HZ_LAST) sdHz++;
+    bool wiped = true;
+    if (sdBegin()) wiped = SD.writeRAW(zero, 0);
+    SD.end();
+    if (!wiped) continue;
+    delay(20);
+    SPI.begin(SD_PIN_SCK, SD_PIN_MISO, SD_PIN_MOSI, SD_PIN_CS);
+    if (SD.begin(SD_PIN_CS, SPI, SD_HZ[sdHz], "/sd", 5, true) && SD.cardType() != CARD_NONE) return true;
+    SD.end();
+  }
+  return false;
+}
+
 static void sdFormatAction() {
-  showMessage("Prüfe SD-Karte ...");
-  if (sdOk) { toast("Karte ist lesbar – nicht formatiert", C_ACC_ORG, 6000); return; }
-  if (sdMount(true)) { toast("Karte ist lesbar – nicht formatiert, jetzt eingebunden", C_ACC_GRN, 6000); return; }
   showMessage("Formatiere SD-Karte (FAT32) ...", "bitte warten");
   uint32_t t0 = millis();
-  SPI.begin(SD_PIN_SCK, SD_PIN_MISO, SD_PIN_MOSI, SD_PIN_CS);
-  bool ok = SD.begin(SD_PIN_CS, SPI, SD_HZ[sdHz], "/sd", 5, true) && SD.cardType() != CARD_NONE;
+  sdOk = false;
+  SD.end();
+  sdHz = 0;
+  bool ok = sdFormat();
   Serial.printf("SD-Karte formatieren: %s nach %lu ms\n", ok ? "ok" : "Fehler", (unsigned long)(millis() - t0));
+  histLastDay[0] = histLastDay[1] = 0;
+  histLastWrite = 0;
   if (!ok) {
-    SD.end();
-    sdOk = false;
+    sdHz = 0;
     toast("Formatieren fehlgeschlagen – Karte steckt? Sonst am PC als FAT32 formatieren", C_ACC_ORG, 9000);
     return;
   }
   sdOk = true;
   sdEverOk = true;
-  histLastDay[0] = histLastDay[1] = 0;
+  sdErrCount = 0;
+  histTest = false;                                      // Testdaten sind jetzt auch weg
   histAfterMount();
+  histFlush();                                           // Minuten im Puffer und der laufende Tag gehen gleich wieder auf die Karte
   toast("Karte formatiert (" + gbText(SD.totalBytes()) + ", " + String((millis() - t0) / 1000) + " s) – Verlauf beginnt neu",
         C_ACC_GRN, 8000);
-}
-
-// Verlauf loeschen (nur /verlauf, Testdaten bleiben); der laufende Tag wird ab jetzt neu geschrieben
-static void histDeleteAction() {
-  if (!sdOk) { toast("Keine SD-Karte", C_ACC_ORG); return; }
-  showMessage("Lösche Verlauf ...");
-  histBufN = 0;
-  histPend = DayRec();
-  bool ok = sdRemoveTree(HIST_DIR);
-  histLastDay[0] = 0;
-  histLastWrite = 0;
-  histWriteCur();
-  toast(ok ? "Verlauf gelöscht" : "Verlauf: nicht alles gelöscht", ok ? C_ACC_GRN : C_ACC_ORG, 6000);
 }
 
 // ---------------------------------------------------------------
@@ -1262,7 +1267,7 @@ static void histTap(int x, int y) {
 // Einstellungen > System > SD-Karte
 // ---------------------------------------------------------------
 static const Rect R_SDMOUNT = { 250, HEAD + 144, 265, 52 };
-static const Rect R_SDACT   = { 525, HEAD + 144, 265, 52 };   // Verlauf loeschen bzw. Karte formatieren
+static const Rect R_SDACT   = { 525, HEAD + 144, 265, 52 };   // Karte formatieren
 static const Rect R_SDTMAKE = { 250, HEAD + 220, 265, 52 };
 static const Rect R_SDTDEL  = { 525, HEAD + 220, 265, 52 };
 static Rect sdShowBtn(int i) { return { 250 + i * 275, HEAD + 296, 265, 52 }; }
@@ -1295,7 +1300,7 @@ static void drawSdPage() {
   useFont(fT);
   text("Karte", M + 6, R_SDMOUNT.y + 28, C_TEXT, ML_DATUM);
   button(R_SDMOUNT, sdOk ? "Neu einbinden" : "Karte einbinden", false);
-  button(R_SDACT, sdOk ? "Verlauf löschen" : "Karte formatieren", false, C_BTN_RED);
+  button(R_SDACT, "Karte formatieren", false, C_BTN_RED);
   text("Testdaten", M + 6, R_SDTMAKE.y + 16, C_TEXT, ML_DATUM);
   useFont(fXS);
   text("01.10.2025 – 03.03.2026", M + 6, R_SDTMAKE.y + 42, C_DIM, ML_DATUM);
@@ -1321,8 +1326,7 @@ static void sdPageTap(int x, int y) {
     return;
   }
   if (hit(R_SDACT, x, y)) {
-    if (sdOk) askConfirm(A_HISTDEL, "Verlauf auf der SD-Karte löschen?", "Alle gespeicherten Tage und Minutenwerte – Testdaten bleiben.");
-    else askConfirm(A_SDFORMAT, "SD-Karte formatieren (FAT32)?", "ALLE Daten auf der Karte werden gelöscht. Dauert nur wenige Sekunden.");
+    askConfirm(A_SDFORMAT, "SD-Karte formatieren (FAT32)?", "Der Verlauf und ALLE anderen Daten auf der Karte werden gelöscht. Dauert nur wenige Sekunden.");
     return;
   }
   if (hit(R_SDTMAKE, x, y)) {

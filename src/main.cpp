@@ -718,7 +718,7 @@ static bool     dimmed = false;
 static int      appliedDuty = -1;    // zuletzt gesetzte Helligkeit (-1 = neu setzen)
 static bool     needRedraw = true;
 
-enum Action { A_NONE, A_FACTORY, A_OTA, A_DAYRESET, A_SDFORMAT, A_HISTDEL };
+enum Action { A_NONE, A_FACTORY, A_OTA, A_DAYRESET, A_SDFORMAT };
 static Action   confirmAct = A_NONE;
 static String   confirmL1, confirmL2;
 
@@ -3864,7 +3864,6 @@ static void runAction(Action a) {
       toast("Tageswerte gelöscht – Zählung ab jetzt", C_ACC_GRN, 6000);
       break;
     case A_SDFORMAT: sdFormatAction(); break;
-    case A_HISTDEL:  histDeleteAction(); break;
     default: break;
   }
 }
