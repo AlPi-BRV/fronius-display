@@ -179,7 +179,8 @@ Startet das Display mitten am Tag zum ersten Mal, zeigt „Heute“ die Werte *s
 
 Ab 0.3.0 schreibt das Display einen Verlauf auf eine **microSD-Karte** im Steckplatz des CrowPanels.
 Empfohlen: **microSDHC bis 32 GB, formatiert mit FAT32** (größere Karten sind meist exFAT – bitte am PC
-auf FAT32 umformatieren). Die Karte am besten bei ausgeschaltetem Display einstecken oder entnehmen;
+auf FAT32 umformatieren). Am besten eine **Markenkarte** nehmen (z. B. SanDisk, Samsung, Intenso): Bei einem Tester
+stiegen zwei günstige No-Name-Karten immer wieder aus. Die Karte am besten bei ausgeschaltetem Display einstecken oder entnehmen;
 eingesteckt im laufenden Betrieb: *Einstellungen → System → SD-Karte → Karte einbinden*.
 
 Lässt sich die Karte nicht einbinden (z. B. exFAT bei Karten über 32 GB, leer oder unlesbar), erscheint dort
