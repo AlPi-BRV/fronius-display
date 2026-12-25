@@ -35,14 +35,14 @@ des Wechselrichters eintragen, *Speichern*.
 
 ## Bilder
 
-*Die Fotos zeigen Version 0.3.1. Die großen Zahlen (Auge in der Kopfzeile) und die Einstellungen für Ersatzstrom
-(Reserve, Warnlimit) gibt es ab 0.3.1 – geplant zum Jahreswechsel.*
+*Die Fotos zeigen eine Vorabversion von 1.0.0. Die großen Zahlen (Auge in der Kopfzeile) und die Einstellungen für Ersatzstrom
+(Reserve, Warnlimit) gibt es ab 1.0.0 – geplant zum Jahreswechsel.*
 
 ![Energiefluss](docs/images/energiefluss.jpg)
 
 *Startseite auf dem 5" – Energiefluss und Tageswerte*
 
-| Große Zahlen – Auge antippen (ab 0.3.1) | Verlauf – Tag |
+| Große Zahlen – Auge antippen (ab 1.0.0) | Verlauf – Tag |
 |---|---|
 | ![Große Zahlen (Auge in der Kopfzeile)](docs/images/grosse-zahlen.jpg) | ![Verlauf – Tag](docs/images/verlauf-tag.jpg) |
 
