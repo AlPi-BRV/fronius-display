@@ -2,6 +2,11 @@
 
 Neueste Version oben. Bis einschließlich v0.2.1 MIT-Lizenz, ab v0.2.2 PolyForm Noncommercial 1.0.0.
 
+## 0.3.1
+- SD-Karte: bei einem Kartenfehler sofort neu einbinden und noch zweimal versuchen, dabei langsamer (16 → 8 → 4 MHz), statt die Karte gleich abzumelden
+- Minutenwerte bleiben bei Kartenfehlern bis zu einer Stunde erhalten und werden nachgetragen; auch der Tagesabschluss geht nicht mehr verloren
+- Jedes Schreiben wird geprüft; die SD-Seite zeigt die Zahl der Kartenfehler und den Takt
+
 ## 0.3.0
 - **Verlauf auf SD-Karte** (microSD bis 32 GB, FAT32): neues Symbol in der Kopfzeile, Ansichten Tag / Woche / Monat / Jahr / Gesamt, Tageskurve mit PV, Verbrauch und Ladestand, Summen mit Autarkie und Eigenverbrauch
 - Daten als CSV-Dateien auf der Karte (Tageswerte und Minutenwerte), am PC z. B. mit Excel lesbar

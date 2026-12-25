@@ -80,10 +80,27 @@ static const char* const MON_LONG[12] = { "Januar", "Februar", "März", "April",
 static uint32_t histLastDay[2] = { 0, 0 };   // letzter Tag in tage.csv (echt / Test)
 static void histAfterMount();
 
-static bool sdMount() {
+// Takt: normal 16 MHz. Manche Karten machen dabei Aussetzer – nach einem Fehler geht es langsamer weiter
+// (bis zum Neustart oder "Neu einbinden").
+static const uint32_t SD_HZ[] = { 16000000, 8000000, 4000000 };
+static const uint8_t  SD_HZ_LAST = 2;
+static uint8_t  sdHz = 0;            // Stufe in SD_HZ
+static uint32_t sdErrCount = 0;      // Kartenfehler seit dem Start
+
+static bool sdBegin() {
   SPI.begin(SD_PIN_SCK, SD_PIN_MISO, SD_PIN_MOSI, SD_PIN_CS);
-  if (!SD.begin(SD_PIN_CS, SPI, 16000000) || SD.cardType() == CARD_NONE) {
-    SD.end();
+  if (SD.begin(SD_PIN_CS, SPI, SD_HZ[sdHz]) && SD.cardType() != CARD_NONE) return true;
+  SD.end();
+  return false;
+}
+
+// allSpeeds: auch langsamer probieren (von Hand) – beim Start nicht, sonst dauert er ohne Karte laenger
+static bool sdMount(bool allSpeeds = false) {
+  if (allSpeeds) sdHz = 0;
+  bool ok = sdBegin();
+  while (!ok && allSpeeds && sdHz < SD_HZ_LAST) { sdHz++; ok = sdBegin(); }
+  if (!ok) {
+    if (allSpeeds) sdHz = 0;
     sdOk = false;
     Serial.println("SD-Karte: keine gefunden");
     return false;
@@ -103,6 +120,50 @@ static bool sdFail(const char* what) {
   sdNextTry = millis() + 60000;
   needRedraw = true;
   return false;
+}
+
+// Zugriff mit Geduld: nach einem Fehler die Karte sofort neu einbinden (eine Stufe langsamer) und noch
+// zweimal versuchen; erst dann abmelden. fn(versuch) muss alle Dateien geschlossen haben, wenn es zurueckkehrt.
+template <typename F>
+static bool sdTry(const char* what, F fn) {
+  if (fn(0)) return true;
+  sdErrCount++;
+  for (int i = 1; i <= 2; i++) {
+    if (sdHz < SD_HZ_LAST) sdHz++;
+    Serial.printf("SD-Karte: Fehler bei %s – neuer Versuch mit %lu MHz\n", what, (unsigned long)(SD_HZ[sdHz] / 1000000));
+    SD.end();
+    delay(20);
+    if (sdBegin() && fn(i)) return true;
+  }
+  return sdFail(what);
+}
+
+// Datei schliessen und pruefen, ob wirklich alles angekommen ist
+static bool sdCloseCheck(File& f, const String& fn, size_t expect) {
+  f.close();
+  File c = SD.open(fn);
+  if (!c) return false;
+  bool ok = c.size() >= expect;
+  c.close();
+  return ok;
+}
+
+// Zum Anhaengen oeffnen. Nach einem abgebrochenen Schreiben (repair) zuerst die halbe Zeile abschliessen.
+static File sdOpenAppend(const String& fn, const char* head, bool repair, size_t& len) {
+  bool torn = false;
+  len = 0;
+  if (SD.exists(fn)) {
+    File c = SD.open(fn);
+    if (!c) return File();
+    len = c.size();
+    if (repair && len > 0 && c.seek(len - 1)) torn = c.read() != '\n';
+    c.close();
+  }
+  File f = SD.open(fn, FILE_APPEND);
+  if (!f) return f;
+  if (len == 0) len += f.println(head);
+  else if (torn) len += f.println();
+  return f;
 }
 
 static bool sdMkdirs(const String& dir) {             // "/verlauf/2026/12" Stufe fuer Stufe
@@ -185,6 +246,7 @@ struct DayRec {
                                        // Anzeige ab 0.3.1; aeltere Zeilen ohne diese Spalten bleiben lesbar)
 };
 static DayRec histCur;            // laufender Tag
+static DayRec histPend;           // abgeschlossener Tag, der noch nicht auf der Karte steht (Kartenfehler)
 
 static const char* const DAYS_HEAD =
     "Datum;ab;PV kWh;Verbrauch kWh;Netzbezug kWh;Einspeisung kWh;Batterie geladen kWh;Batterie entladen kWh;"
@@ -286,14 +348,16 @@ static uint32_t histScanLast(bool test) {
 static bool histAppendDay(bool test, const DayRec& r) {
   if (!sdOk || r.day == 0) return false;
   if (r.day <= histLastDay[test]) return true;          // schon drin (oder aelter)
-  if (!sdMkdirs(histBase(test))) return sdFail("Ordner");
   String fn = String(histBase(test)) + "/tage.csv";
-  bool neu = !SD.exists(fn);
-  File f = SD.open(fn, FILE_APPEND);
-  if (!f) return sdFail("tage.csv");
-  if (neu) f.println(DAYS_HEAD);
-  f.println(dayLine(r));
-  f.close();
+  if (!sdTry("tage.csv", [&](int again) {
+        if (!sdMkdirs(histBase(test))) return false;
+        size_t len;
+        File f = sdOpenAppend(fn, DAYS_HEAD, again > 0, len);
+        if (!f) return false;
+        String l = dayLine(r);
+        f.println(l);
+        return sdCloseCheck(f, fn, len + l.length() + 2);
+      })) return false;
   histLastDay[test] = r.day;
   Serial.printf("Verlauf: Tag %lu gespeichert%s\n", (unsigned long)r.day, test ? " (Test)" : "");
   return true;
@@ -301,19 +365,23 @@ static bool histAppendDay(bool test, const DayRec& r) {
 
 static void histWriteCur() {
   if (!sdOk || histCur.day == 0) return;
-  if (!sdMkdirs(HIST_DIR)) { sdFail("Ordner"); return; }
-  File f = SD.open(String(HIST_DIR) + "/heute.csv", FILE_WRITE);
-  if (!f) { sdFail("heute.csv"); return; }
-  f.println(DAYS_HEAD);
-  f.println(dayLine(histCur));
-  f.close();
+  String fn = String(HIST_DIR) + "/heute.csv";
+  sdTry("heute.csv", [&](int) {
+    if (!sdMkdirs(HIST_DIR)) return false;
+    File f = SD.open(fn, FILE_WRITE);
+    if (!f) return false;
+    String l = dayLine(histCur);
+    f.println(DAYS_HEAD);
+    f.println(l);
+    return sdCloseCheck(f, fn, strlen(DAYS_HEAD) + l.length() + 4);
+  });
 }
 
 // Tageswerte von "Heute" uebernehmen
 static void histUpdateCur() {
   if (!today.valid || dayS.day == 0) return;
   if (histCur.day && histCur.day != dayS.day) {            // gemerkter alter Tag (z. B. aus heute.csv)
-    if (histCur.day < dayS.day) histAppendDay(false, histCur);
+    if (histCur.day < dayS.day && !histAppendDay(false, histCur)) histPend = histCur;
     histCur = DayRec();
   }
   histCur.day = dayS.day;
@@ -336,7 +404,7 @@ struct MinRec {
   int32_t  pv, load, grid, batt;   // W
   int8_t   soc;                    // %, -1 = keine Batterie
 };
-static const int HIST_BUF = 12;
+static const int HIST_BUF = 60;       // geschrieben wird alle 5 min; bei Kartenfehlern bleibt bis zu 1 Stunde erhalten
 static MinRec   histBuf[HIST_BUF];
 static int      histBufN = 0;
 static uint32_t histAccDay = 0;
@@ -353,34 +421,47 @@ static String dayFile(bool test, uint32_t day) {
   return String(b);
 }
 
-static bool histWriteMinutes(bool test, const MinRec* r, int n) {
+// Rueckgabe: Anzahl der sicher geschriebenen Saetze (n = alles)
+static int histWriteMinutes(bool test, const MinRec* r, int n) {
   int i = 0;
   while (i < n) {
     uint32_t day = r[i].day;
     String fn = dayFile(test, day);
-    if (!sdMkdirs(fn.substring(0, fn.lastIndexOf('/')))) return sdFail("Ordner");
-    bool neu = !SD.exists(fn);
-    File f = SD.open(fn, FILE_APPEND);
-    if (!f) return sdFail("Minutendatei");
-    if (neu) f.println(MIN_HEAD);
-    for (; i < n && r[i].day == day; i++) {
-      char b[72];
-      int k = snprintf(b, sizeof(b), "%02u:%02u;%ld;%ld;%ld;%ld;", (unsigned)(r[i].min / 60), (unsigned)(r[i].min % 60),
-                       (long)r[i].pv, (long)r[i].load, (long)r[i].grid, (long)r[i].batt);
-      if (r[i].soc >= 0) snprintf(b + k, sizeof(b) - k, "%d", (int)r[i].soc);
-      f.println(b);
-    }
-    f.close();
+    int e = i;
+    while (e < n && r[e].day == day) e++;
+    if (!sdTry("Minutendatei", [&](int again) {
+          if (!sdMkdirs(fn.substring(0, fn.lastIndexOf('/')))) return false;
+          size_t len;
+          File f = sdOpenAppend(fn, MIN_HEAD, again > 0, len);
+          if (!f) return false;
+          for (int j = i; j < e; j++) {
+            char b[72];
+            int k = snprintf(b, sizeof(b), "%02u:%02u;%ld;%ld;%ld;%ld;", (unsigned)(r[j].min / 60),
+                             (unsigned)(r[j].min % 60), (long)r[j].pv, (long)r[j].load, (long)r[j].grid, (long)r[j].batt);
+            if (r[j].soc >= 0) k += snprintf(b + k, sizeof(b) - k, "%d", (int)r[j].soc);
+            f.println(b);
+            len += k + 2;
+          }
+          return sdCloseCheck(f, fn, len);
+        })) return i;
+    i = e;
   }
-  return true;
+  return n;
+}
+
+static void histDrop(int n) {                            // die n aeltesten Minuten aus dem Puffer nehmen
+  if (n <= 0) return;
+  histBufN -= n;
+  if (histBufN > 0) memmove(histBuf, histBuf + n, histBufN * sizeof(MinRec));
 }
 
 static void histFlush() {
   histLastFlush = millis();
-  if (!sdOk) { histBufN = 0; return; }                   // ohne Karte: verwerfen
+  if (!sdOk) return;                                     // ohne Karte: Puffer behalten (hoechstens 1 Stunde)
   if (histBufN) {
-    if (histWriteMinutes(false, histBuf, histBufN)) histLastWrite = histBuf[histBufN - 1].min + 1;
-    histBufN = 0;
+    int n = histWriteMinutes(false, histBuf, histBufN);
+    if (n) histLastWrite = histBuf[n - 1].min + 1;
+    histDrop(n);
   }
   histWriteCur();
 }
@@ -388,7 +469,8 @@ static void histFlush() {
 static void histCloseMinute() {
   if (accN > 0 && histAccDay) {
     if (histBufN >= HIST_BUF) histFlush();
-    if (histBufN < HIST_BUF) {
+    if (histBufN >= HIST_BUF) histDrop(1);               // Karte fehlt weiter: aelteste Minute verwerfen
+    {
       MinRec& r = histBuf[histBufN++];
       r.day = histAccDay;
       r.min = (uint16_t)histAccMin;
@@ -438,7 +520,7 @@ static void histDayEnd(uint32_t oldDay) {
   histCloseMinute();                // letzte Minute des alten Tages
   histUpdateCur();                  // "Heute" enthaelt noch den alten Tag
   histFlush();
-  if (histCur.day) histAppendDay(false, histCur);
+  if (histCur.day && !histAppendDay(false, histCur)) histPend = histCur;   // Karte fehlt gerade: nach dem Einbinden nachtragen
   (void)oldDay;
   histCur = DayRec();
   histAccDay = 0;
@@ -451,6 +533,7 @@ static void histAfterMount() {
   histUpgradeHead(true);
   histLastDay[0] = histScanLast(false);
   histLastDay[1] = histScanLast(true);
+  if (histPend.day && histAppendDay(false, histPend)) histPend = DayRec();
   File f = SD.open(String(HIST_DIR) + "/heute.csv");
   if (!f) return;
   char line[160];
@@ -478,11 +561,11 @@ static void histAfterMount() {
 static void sdFormatAction() {
   showMessage("Prüfe SD-Karte ...");
   if (sdOk) { toast("Karte ist lesbar – nicht formatiert", C_ACC_ORG, 6000); return; }
-  if (sdMount()) { toast("Karte ist lesbar – nicht formatiert, jetzt eingebunden", C_ACC_GRN, 6000); return; }
+  if (sdMount(true)) { toast("Karte ist lesbar – nicht formatiert, jetzt eingebunden", C_ACC_GRN, 6000); return; }
   showMessage("Formatiere SD-Karte (FAT32) ...", "bitte warten");
   uint32_t t0 = millis();
   SPI.begin(SD_PIN_SCK, SD_PIN_MISO, SD_PIN_MOSI, SD_PIN_CS);
-  bool ok = SD.begin(SD_PIN_CS, SPI, 16000000, "/sd", 5, true) && SD.cardType() != CARD_NONE;
+  bool ok = SD.begin(SD_PIN_CS, SPI, SD_HZ[sdHz], "/sd", 5, true) && SD.cardType() != CARD_NONE;
   Serial.printf("SD-Karte formatieren: %s nach %lu ms\n", ok ? "ok" : "Fehler", (unsigned long)(millis() - t0));
   if (!ok) {
     SD.end();
@@ -503,6 +586,7 @@ static void histDeleteAction() {
   if (!sdOk) { toast("Keine SD-Karte", C_ACC_ORG); return; }
   showMessage("Lösche Verlauf ...");
   histBufN = 0;
+  histPend = DayRec();
   bool ok = sdRemoveTree(HIST_DIR);
   histLastDay[0] = 0;
   histLastWrite = 0;
@@ -528,7 +612,11 @@ static void histLoadDays(bool test) {
       while (readLine(f, line, sizeof(line))) {
         DayRec r;
         if (!parseDayLine(line, r)) continue;               // Kopfzeile, Unlesbares
-        if (histDaysN && r.day <= histDays[histDaysN - 1].day) continue;
+        if (histDaysN && r.day < histDays[histDaysN - 1].day) continue;
+        if (histDaysN && r.day == histDays[histDaysN - 1].day) {   // doppelt (nach Kartenfehler neu geschrieben): letzte gilt
+          histDays[histDaysN - 1] = r;
+          continue;
+        }
         if (histDaysN >= HIST_DAYS_MAX) {                    // voll: die aeltesten fallen heraus
           memmove(histDays, histDays + 1, sizeof(DayRec) * (HIST_DAYS_MAX - 1));
           histDaysN--;
@@ -684,9 +772,9 @@ static int histMakeTest() {
         q.grid = (int32_t)lroundf(grid);
         q.batt = (int32_t)lroundf(batt);
         q.soc = (int8_t)lroundf(soc);
-        if (n == 60) { if (!histWriteMinutes(true, buf, n)) return -1; n = 0; }
+        if (n == 60) { if (histWriteMinutes(true, buf, n) < n) return -1; n = 0; }
       }
-      if (n && !histWriteMinutes(true, buf, n)) return -1;
+      if (n && histWriteMinutes(true, buf, n) < n) return -1;
     }
   }
   return sdOk ? days : -1;
@@ -1180,7 +1268,10 @@ static void drawSdPage() {
   text(v, 250, HEAD + 90, C_TEXT, ML_DATUM);
   if (sdOk && histLastWrite) {
     useFont(fS);
-    text("Minutenwerte zuletzt geschrieben " + hhmm(histLastWrite - 1) + " Uhr (alle 5 min)", 250, HEAD + 120, C_DIM, ML_DATUM);
+    String w = "Minutenwerte zuletzt geschrieben " + hhmm(histLastWrite - 1) + " Uhr (alle 5 min)";
+    if (sdErrCount) w = "Geschrieben " + hhmm(histLastWrite - 1) + " Uhr – Kartenfehler: " + String(sdErrCount) + ", Takt " +
+                        String(SD_HZ[sdHz] / 1000000) + " MHz";
+    text(w, 250, HEAD + 120, C_DIM, ML_DATUM);
   }
   useFont(fT);
   text("Karte", M + 6, R_SDMOUNT.y + 28, C_TEXT, ML_DATUM);
@@ -1207,7 +1298,7 @@ static void sdPageTap(int x, int y) {
   if (hit(R_SDMOUNT, x, y)) {
     showMessage("Binde SD-Karte ein ...");
     if (sdOk) { histFlush(); SD.end(); sdOk = false; }
-    toast(sdMount() ? "SD-Karte eingebunden" : "Keine SD-Karte gefunden", sdOk ? C_ACC_GRN : C_ACC_ORG, 5000);
+    toast(sdMount(true) ? "SD-Karte eingebunden" : "Keine SD-Karte gefunden", sdOk ? C_ACC_GRN : C_ACC_ORG, 5000);
     return;
   }
   if (hit(R_SDACT, x, y)) {
