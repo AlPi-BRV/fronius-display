@@ -216,6 +216,10 @@ static uint8_t  bkpReserve = 0;       // Reserve fuer Ersatzstrom in % (0 = kein
 static uint8_t  bkpWarn    = 0;       // Warnlimit Ladezustand im Ersatzstrom in % (0 = keins)
 static uint8_t  contrastLvl = CONTRAST_DEFAULT;
 static String   fwUpdatedFrom;
+// Seite "Neu in Version ...": erscheint nach einem Update einmal, bis sie angetippt wird.
+// NEWS_VERSION nur zusammen mit den Texten in NEWS[] aendern – kleine Updates ohne neue Texte zeigen nichts.
+#define NEWS_VERSION "1.0.0"
+static bool     newsPending = false;
 static bool     sdOk = false;     // SD-Karte eingebunden (Verlauf, siehe verlauf.h)
 
 // Ersatzstrom-Einstellungen: Reserve 0 (keine) oder BKP_RES_MIN..BKP_RES_MAX, Warnlimit 0 oder 5..BKP_WARN_MAX
@@ -290,6 +294,8 @@ static void loadSettings() {
     prefs.putString("fwver", FW_VERSION);
     if (last.length()) fwUpdatedFrom = last;
   }
+  if (last.length() == 0) prefs.putString("news", NEWS_VERSION);      // Neuinstallation: nichts anzeigen
+  else newsPending = prefs.getString("news", "") != NEWS_VERSION;
   prefs.end();
   if (pollMs < 2000) pollMs = 2000;
 }
@@ -709,7 +715,7 @@ static void dayUpdate() {
 // ---------------------------------------------------------------
 // Bildschirme und Bedienung
 // ---------------------------------------------------------------
-enum Screen { SCR_FLOW, SCR_DETAIL, SCR_SETTINGS, SCR_INFO, SCR_HIST };
+enum Screen { SCR_FLOW, SCR_DETAIL, SCR_SETTINGS, SCR_INFO, SCR_HIST, SCR_NEWS };
 static Screen   screen = SCR_FLOW;
 enum Node { N_PV = 0, N_LOAD = 1, N_GRID = 2, N_BATT = 3 };
 static int      detailSel = N_PV;
@@ -2512,6 +2518,7 @@ static void drawInfo() {
   infoLine(R_DL, y, "kommerziell nur mit Zustimmung", C_DIM);
   y += 36;
   infoLine(R_DL, y, "github.com/AlPi-BRV/fronius-display", C_ACC_BLUE);
+  if (updateVersion.length() == 0) infoLine(R_DL, y + 48, "Hier tippen: Neu in Version " NEWS_VERSION, C_SUN);
 
   boxTitle(R_DR, "Gerät", C_ACC_BLUE);
   y = R_DR.y + 76;
@@ -3781,6 +3788,49 @@ static void settingsTap(int x, int y) {
 }
 
 // ---------------------------------------------------------------
+// Seite "Neu in Version ..." (nach einem Update, spaeter ueber die Info-Seite)
+// ---------------------------------------------------------------
+struct NewsItem { const char* title; const char* line; };
+static const NewsItem NEWS[] = {
+  { "Große Zahlen",  "Auge oben antippen: vier große Kacheln, auch von weitem gut lesbar" },
+  { "Ersatzstrom",   "Reserve und Warnlimit eintragen: Zahnrad > Anzeige > Ersatzstrom" },
+  { "Verlauf",       "Die Tagesansicht zeigt den niedrigsten und höchsten Ladestand" },
+  { "SD-Karte",      "Karte am Display formatieren: Zahnrad > System > Verlauf" },
+};
+static const Rect R_NEWS   = { M, HEAD + 10, 780, 340 };
+static const Rect R_NEWSOK = { 250, 410, 300, 60 };
+
+static void drawNews() {
+  useFont(fT);
+  text("Neu in Version " NEWS_VERSION, M + 6, HEAD / 2, C_SUN, ML_DATUM);
+  canvas.fillSmoothRoundRect(R_NEWS.x, R_NEWS.y, R_NEWS.w, R_NEWS.h, 14, C_TILE);
+  const int n = sizeof(NEWS) / sizeof(NEWS[0]);
+  const int step = R_NEWS.h / n;
+  for (int i = 0; i < n; i++) {
+    int y = R_NEWS.y + i * step + step / 2;
+    if (i == 0) drawEyeIcon(R_NEWS.x + 42, y, C_SUN);
+    else canvas.fillSmoothCircle(R_NEWS.x + 42, y, 7, C_ACC_GRN);
+    useFont(fT);
+    text(NEWS[i].title, R_NEWS.x + 84, y - 17, C_TEXT, ML_DATUM);
+    fitFont(NEWS[i].line, R_NEWS.w - 84 - 18, &fS, &fXS);
+    text(NEWS[i].line, R_NEWS.x + 84, y + 16, C_DIM, ML_DATUM);
+    if (i) canvas.drawFastHLine(R_NEWS.x + 18, R_NEWS.y + i * step, R_NEWS.w - 36, C_BTN);
+  }
+  button(R_NEWSOK, "Verstanden", false, C_BTN_SEL, C_SEL_TXT);
+}
+
+static void newsClose() {
+  if (newsPending) {
+    newsPending = false;
+    prefs.begin(NVS_NS, false);
+    prefs.putString("news", NEWS_VERSION);
+    prefs.end();
+  }
+  screen = SCR_FLOW;
+  needRedraw = true;
+}
+
+// ---------------------------------------------------------------
 // Zeichnen (ganzer Bildschirm)
 // ---------------------------------------------------------------
 static void draw() {
@@ -3803,6 +3853,8 @@ static void draw() {
     drawInfo();
   } else if (screen == SCR_HIST) {
     drawHist();
+  } else if (screen == SCR_NEWS) {
+    drawNews();
   } else {
     drawSettings();
   }
@@ -3900,9 +3952,10 @@ static void onTap(int x, int y) {
   switch (screen) {
     case SCR_SETTINGS: settingsTap(x, y); return;
     case SCR_HIST:     histTap(x, y); return;
+    case SCR_NEWS:     newsClose(); return;
     case SCR_DETAIL:              // Tipp irgendwohin: zurueck zum Energiefluss
     case SCR_INFO:
-      screen = SCR_FLOW;
+      screen = (screen == SCR_INFO && updateVersion.length() == 0 && hit(R_DL, x, y)) ? SCR_NEWS : SCR_FLOW;
       needRedraw = true;
       return;
     default: break;
@@ -4073,7 +4126,8 @@ void setup() {
     return;
   }
   splash("Lese Wechselrichter " + froniusHost + " ...");
-  if (fwUpdatedFrom.length())
+  if (newsPending) screen = SCR_NEWS;
+  else if (fwUpdatedFrom.length())
     toast("Firmware aktualisiert: " + fwUpdatedFrom + " > " FW_VERSION, C_ACC_GRN, 15000);
 }
 
@@ -4133,7 +4187,7 @@ void loop() {
 
   // Detail- und Einstellungsseiten schliessen sich selbst
   bool unfertig = froniusHost.length() == 0 || wifiSsid.length() == 0;
-  uint32_t pageTo = screen == SCR_HIST ? 3 * PAGE_TIMEOUT_MS : PAGE_TIMEOUT_MS;   // Verlauf: 3 min zum Blaettern
+  uint32_t pageTo = screen == SCR_HIST ? 3 * PAGE_TIMEOUT_MS : screen == SCR_NEWS ? 5 * PAGE_TIMEOUT_MS : PAGE_TIMEOUT_MS;   // Verlauf: 3 min zum Blaettern
   if (screen != SCR_FLOW && !(screen == SCR_SETTINGS && unfertig) && millis() - lastTouchMs > pageTo) {
     screen = SCR_FLOW;
     confirmAct = A_NONE;

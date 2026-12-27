@@ -280,7 +280,7 @@ Erscheint dort JSON, ist alles bereit.
 - **i** oben rechts (zwischen Uhrzeit und WLAN-Symbol) → Info-Seite
 - **Balken** neben dem Zahnrad (nur mit SD-Karte) → Verlauf
 - **Auge** in der Kopfzeile → große Zahlen ein/aus
-- Auf einer Detail- oder der Info-Seite irgendwohin tippen → zurück
+- Auf einer Detail- oder der Info-Seite irgendwohin tippen → zurück (Info-Seite, linker Kasten → *Neu in dieser Version*)
 
 | Reiter | Inhalt |
 |---|---|

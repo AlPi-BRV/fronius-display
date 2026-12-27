@@ -10,6 +10,7 @@ Ziel erreicht: ein schneller Blick, und man weiß, was die PV-Anlage gerade mach
 - Hinweis auf der Batterie-Seite, wenn Notstrom eingerichtet, aber keine Reserve eingetragen ist
 - Verlauf, Tagesansicht: niedrigster und höchster Ladestand
 - SD-Karte: „Karte formatieren“ geht jetzt auch bei lesbaren Karten (ersetzt „Verlauf löschen“)
+- Nach einem Update zeigt das Display einmal, was neu ist („Neu in Version …“); später über die Info-Seite wieder aufrufbar
 - Info-Seite: Zeile „Lizenz“
 - Knopf „Update installieren“ besser lesbar (schwarze Schrift)
 - README mit neuen Bildern
