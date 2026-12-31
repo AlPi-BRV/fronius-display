@@ -3816,7 +3816,7 @@ static void drawNews() {
     text(NEWS[i].line, R_NEWS.x + 84, y + 16, C_DIM, ML_DATUM);
     if (i) canvas.drawFastHLine(R_NEWS.x + 18, R_NEWS.y + i * step, R_NEWS.w - 36, C_BTN);
   }
-  button(R_NEWSOK, "Verstanden", false, C_BTN_SEL, C_SEL_TXT);
+  button(R_NEWSOK, "OK", false, C_BTN_SEL, C_SEL_TXT);
 }
 
 static void newsClose() {

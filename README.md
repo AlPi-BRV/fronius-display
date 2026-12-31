@@ -194,9 +194,18 @@ Eine Korrektur ist geplant.
 
 Ab 0.3.0 schreibt das Display einen Verlauf auf eine **microSD-Karte** im Steckplatz des CrowPanels.
 Empfohlen: **microSDHC bis 32 GB, formatiert mit FAT32** (größere Karten sind meist exFAT – bitte am PC
-auf FAT32 umformatieren). Am besten eine **Markenkarte** nehmen (z. B. SanDisk, Samsung, Intenso): Bei einem Tester
-stiegen zwei günstige No-Name-Karten immer wieder aus. Die Karte am besten bei ausgeschaltetem Display einstecken oder entnehmen;
+auf FAT32 umformatieren). Am besten eine **Markenkarte** nehmen. Die Karte am besten bei ausgeschaltetem Display einstecken oder entnehmen;
 eingesteckt im laufenden Betrieb: *Einstellungen → System → SD-Karte → Karte einbinden*.
+
+**Bisher getestete Karten:**
+
+| Karte | Größe | Ergebnis |
+|---|---|---|
+| SanDisk | – | ✅ läuft |
+| No-Name | 32 GB | ✅ läuft |
+| Samsung | 16 GB | ✅ läuft bisher (Rückmeldung eines Testers) |
+| Intenso | 4 GB | ✅ läuft bisher (Rückmeldung eines Testers) |
+| No-Name „PRO PLUS – Smart Card“ (rote Verpackung „Memory Card“, **nicht** Samsung PRO Plus) | 8 GB | ❌ steigt nach kurzer Zeit aus, auch frisch formatiert |
 
 **Karte formatieren** legt FAT32 neu an und löscht dabei nach Rückfrage **alle** Daten auf der Karte, auch den
 Verlauf. Das hilft bei Karten, die sich nicht einbinden lassen (z. B. exFAT, leer oder unlesbar) oder Fehler melden.
