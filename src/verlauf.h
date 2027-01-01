@@ -857,6 +857,19 @@ static void histSelect(uint32_t sel) {
   if (histView == HV_DAY) histLoadCurve(histTest, histSel);
 }
 
+// Nach dem Blaettern oder Antippen eines Balkens: einen Tag waehlen, den es gibt. Liegt heute im neuen Zeitraum,
+// dann heute, sonst nicht vor dem ersten Datentag und nicht in der Zukunft (31.12. + 1 Jahr waere sonst der naechste 31.12.)
+static uint32_t histMinDay() {
+  uint32_t hi = histMaxDay();
+  return histDaysN ? min(histDays[0].day, hi) : hi;
+}
+static void histGoto(uint32_t sel) {
+  uint32_t f, t, now = histToday();
+  histPeriod(sel, histView, f, t);
+  if (now >= f && now <= t) sel = now;
+  histSelect(min(max(sel, histMinDay()), histMaxDay()));
+}
+
 static void openHist() {
   histFlush();                                  // Minuten von eben mit anzeigen
   histLoadDays(histTest);
@@ -1234,8 +1247,8 @@ static void histTap(int x, int y) {
     }
   if (!sdOk || histSel == 0) return;
   if (histView != HV_ALL) {
-    if (hit(R_HPREV, x, y)) { if (histCanStep(-1)) histSelect(histShift(histSel, histView, -1)); return; }
-    if (hit(R_HNEXT, x, y)) { if (histCanStep(1)) histSelect(histShift(histSel, histView, 1)); return; }
+    if (hit(R_HPREV, x, y)) { if (histCanStep(-1)) histGoto(histShift(histSel, histView, -1)); return; }
+    if (hit(R_HNEXT, x, y)) { if (histCanStep(1)) histGoto(histShift(histSel, histView, 1)); return; }
   }
   if (hit(R_HLABEL, x, y)) { histSelect(histToday()); return; }      // Tipp auf den Zeitraum: zurueck zu heute
   if (histView != HV_DAY && hit(R_HCHART, x, y)) {
@@ -1247,6 +1260,7 @@ static void histTap(int x, int y) {
     int sw = histBarGeom(n, px0, px1, py0, py1);
     if (x < px0 || x >= px0 + n * sw) return;
     int i = (x - px0) / sw;
+    if (from[i] > histMaxDay() || to[i] < histMinDay()) return;      // Zukunft bzw. vor dem ersten Datentag
     int d = histSel % 100;
     if (histView == HV_WEEK || histView == HV_MONTH) {
       histView = HV_DAY;
@@ -1254,11 +1268,11 @@ static void histTap(int x, int y) {
     } else if (histView == HV_YEAR) {
       int yy = from[i] / 10000, mm = from[i] / 100 % 100;
       histView = HV_MONTH;
-      histSelect(ymd(yy, mm, min(d, daysInMonth(yy, mm))));
+      histGoto(ymd(yy, mm, min(d, daysInMonth(yy, mm))));
     } else {
       int yy = from[i] / 10000, mm = histSel / 100 % 100;
       histView = HV_YEAR;
-      histSelect(ymd(yy, mm, min(d, daysInMonth(yy, mm))));
+      histGoto(ymd(yy, mm, min(d, daysInMonth(yy, mm))));
     }
   }
 }

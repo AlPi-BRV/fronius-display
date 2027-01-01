@@ -2,6 +2,9 @@
 
 Neueste Version oben. Bis einschließlich v0.2.1 MIT-Lizenz, ab v0.2.2 PolyForm Noncommercial 1.0.0.
 
+## 1.0.1
+- Verlauf: Nach dem Blättern (z. B. 2026 → 2027) zeigen Tag, Woche und Monat wieder den richtigen Zeitraum statt eines Datums in der Zukunft
+
 ## 1.0.0
 Ziel erreicht: ein schneller Blick, und man weiß, was die PV-Anlage gerade macht.
 
