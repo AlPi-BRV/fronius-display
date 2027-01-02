@@ -15,11 +15,15 @@ Gedruckt und getestet auf einem Bambu Lab P2S mit PLA.
 | `5zoll-deckel.stl` | Rückdeckel mit Nut | der Außenseite (Nut unten) |
 | `staender.stl` | Ständer, 15° geneigt | der Grundplatte |
 | `wandplatte.stl` | Wandhalterung | der Rückseite |
+| `5zoll-alle-teile-p2s.3mf` | Alle vier Teile fertig auf einer Platte (Bambu Studio, P2S, 0,4-mm-Düse) | – |
 | `gehaeuse-5zoll.py` | Quelle (build123d), alle Maße als Parameter | – |
 
-Alles druckt **ohne Stützen**. Empfehlung: PLA, 0,2 mm Schichthöhe, 3 Wände, 15–20 % Füllung.
-Die Druckplatte vorher sauber machen – die Sichtseite der Schale liegt unten.
-Kompletter Satz ca. 3 Stunden.
+Alles druckt **ohne Stützen**. Gedruckt mit PLA, 0,2 mm Schichthöhe (Standard-Profil),
+2 Wänden, 15 % Füllung auf der texturierten PEI-Platte. Die Platte vorher sauber machen –
+die Sichtseite der Schale liegt unten. Kompletter Satz auf einer Platte ca. 3 Stunden.
+
+Für Bambu-Drucker liegt die fertige Platte als `5zoll-alle-teile-p2s.3mf` bei. Andere Drucker:
+die vier STL-Dateien im eigenen Slicer anordnen.
 
 ## Wichtig: Hülsen im Deckel nacharbeiten
 
