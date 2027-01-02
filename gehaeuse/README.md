@@ -7,6 +7,11 @@ von oben in den Deckel geschoben.
 
 Gedruckt und getestet auf einem Bambu Lab P2S mit PLA.
 
+**Für beide Richtungen:** Das USB-Kabel kann links oder rechts herauskommen – dasselbe Gehäuse,
+kein Umbau, keine zweite Druckdatei (siehe [USB links oder rechts](#usb-links-oder-rechts)).
+
+![Display im Gehäuse auf dem Ständer](gehaeuse.jpg)
+
 ## Dateien
 
 | Datei | Teil | Liegt beim Druck auf |
@@ -43,9 +48,13 @@ liegen bündig in der Führung.
 
 ## USB links oder rechts
 
-Das Gehäuse hat eine USB-Öffnung. Soll das Kabel auf der anderen Seite herauskommen, das Gerät
-um 180° gedreht auf Ständer oder Wandhalterung schieben und in den Einstellungen unter
-*Anzeige → Ausrichtung* „Gedreht 180°“ wählen.
+Das Gehäuse passt für **beide Richtungen, ohne Umbau**. Die Führung im Deckel ist oben und unten
+offen, Ständer und Wandhalterung greifen also in beiden Lagen. Soll das Kabel auf der anderen
+Seite herauskommen:
+
+1. Gerät um 180° gedreht auf Ständer oder Wandhalterung schieben.
+2. In den Einstellungen unter *Anzeige → Ausrichtung* „Gedreht 180°“ wählen – das Bild steht
+   wieder richtig herum.
 
 **Tipp:** Ein USB-C-Winkeladapter (90°) hält das Kabel eng am Gehäuse. Ein gerader Stecker steht
 sonst rund 4 cm zur Seite ab.
