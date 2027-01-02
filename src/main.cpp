@@ -3874,7 +3874,11 @@ static void drawInv() {
   }
 
   boxTitle(R_DL, "Jetzt", C_SUN);
-  boxTitle(R_DR, "Gesamt", C_ACC_BLUE);
+  // Mit Namen: es geht nur um diesen einen Wechselrichter, nicht um alle
+  canvas.fillSmoothRoundRect(R_DR.x, R_DR.y, R_DR.w, R_DR.h, 14, C_TILE);
+  String ges = "Gesamt – " + inv1Name("Wechselrichter");
+  fitFont(ges, R_DR.w - 36, &fT, &fS, &fXS);
+  text(ges, R_DR.x + 18, R_DR.y + 26, C_ACC_BLUE, ML_DATUM);
   bool temps = !isnan(b.tAc) || !isnan(b.tDc) || !isnan(b.tBat) || !isnan(b.tIn);
   if (!n && !temps && isnan(b.isoOhm) && isnan(b.upH)) {
     boxNote(R_DL, R_DL.y + 104, rdDiag.code == 0     ? "Werte noch nicht gelesen – bitte kurz warten."
@@ -3905,13 +3909,15 @@ static void drawInv() {
   // rechts: Gesamtertrag je String (Gleichstromseite), Isolation, Betriebsstunden
   y = R_DR.y + 76;
   detailCompact(n + (n > 1 ? 1 : 0) + 2, y, R_DR.y + R_DR.h - 84);
-  double sum = 0;
+  double sum = 0;                          // aus den gerundeten Werten, damit es beim Nachrechnen stimmt
+  String which = "String";
   for (int i = 0; i < MAX_STR; i++) {
     if (!strUsed(i)) continue;
     y = detailRow(R_DR, y, strLabel(i), tausend(b.strWh[i] / 1000.0), "kWh", C_SUN);
-    if (!isnan(b.strWh[i])) sum += b.strWh[i];
+    if (!isnan(b.strWh[i])) sum += round(b.strWh[i] / 1000.0);
+    which += (which.length() > 6 ? " + " : " ") + String(i + 1);
   }
-  if (n > 1) y = detailRow(R_DR, y, "Zusammen", tausend(sum / 1000.0), "kWh", C_TEXT);
+  if (n > 1) y = detailRow(R_DR, y, which, tausend(sum), "kWh", C_TEXT);
   if (n) canvas.drawFastHLine(R_DR.x + 18, y - detailStep / 2, R_DR.w - 36, C_BTN);
   if (b.isoOhm > 0) {
     bool mega = b.isoOhm >= 1e6f;
