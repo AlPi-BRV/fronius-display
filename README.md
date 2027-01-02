@@ -321,6 +321,11 @@ Erscheint dort JSON, ist alles bereit.
 Beide Größen brauchen **jeweils eigene Firmware** – jede Datei trägt die Größe im Namen
 (`fronius-display-5zoll-…` / `fronius-display-7zoll-…`).
 
+### Gehäuse (3D-Druck)
+
+Für das 5"-Display gibt es ein Gehäuse mit Ständer und Wandhalterung zum Selberdrucken –
+ohne Schrauben und ohne Kleber. Dateien und Anleitung: **[gehaeuse/](gehaeuse/)**.
+
 ### Anderes Display?
 
 Du hast ein anderes ESP32-Display – eine andere CrowPanel-Größe, die „Advance“-Reihe,
@@ -358,3 +363,4 @@ Wie beim Pool-Display: Ordner in VS Code mit PlatformIO öffnen, unten die Umgeb
 Verwendete Bibliotheken: [LovyanGFX](https://github.com/lovyan03/LovyanGFX),
 [ArduinoJson](https://github.com/bblanchon/ArduinoJson).
 Schrift: [Inter](https://rsms.me/inter/) (SIL Open Font License).
+Gehäuse-Skript: [build123d](https://github.com/gumyr/build123d) (Apache-2.0).

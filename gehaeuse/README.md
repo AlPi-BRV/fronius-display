@@ -1,0 +1,61 @@
+# Gehäuse für das 5"-Display (3D-Druck)
+
+Gehäuse für das **Elecrow CrowPanel 5.0" (DIS07050H, V3.0)** – mit Ständer für den Schreibtisch
+und Wandhalterung. **Ohne Schrauben und ohne Kleber:** Die Platine sitzt auf konischen Zapfen,
+der Deckel klemmt sich darauf. Ständer und Wandhalterung werden über eine Schwalbenschwanz-Führung
+von oben in den Deckel geschoben.
+
+Gedruckt und getestet auf einem Bambu Lab P2S mit PLA.
+
+## Dateien
+
+| Datei | Teil | Liegt beim Druck auf |
+|---|---|---|
+| `5zoll-schale.stl` | Vorderteil mit Sichtfenster | der Sichtseite |
+| `5zoll-deckel.stl` | Rückdeckel mit Nut | der Außenseite (Nut unten) |
+| `staender.stl` | Ständer, 15° geneigt | der Grundplatte |
+| `wandplatte.stl` | Wandhalterung | der Rückseite |
+| `gehaeuse-5zoll.py` | Quelle (build123d), alle Maße als Parameter | – |
+
+Alles druckt **ohne Stützen**. Empfehlung: PLA, 0,2 mm Schichthöhe, 3 Wände, 15–20 % Füllung.
+Die Druckplatte vorher sauber machen – die Sichtseite der Schale liegt unten.
+Kompletter Satz ca. 3 Stunden.
+
+## Wichtig: Hülsen im Deckel nacharbeiten
+
+Die vier Hülsen im Deckel sind bewusst stramm. **Vor dem Zusammenbau jede Hülse mit einem
+2-mm-Bohrer von Hand (ohne Maschine) etwas nacharbeiten**, sonst lässt sich der Deckel nicht
+ganz aufdrücken. Danach hält der Deckel sicher und lässt sich trotzdem wieder abnehmen.
+
+## Zusammenbau
+
+1. Display mit dem Glas nach unten in die Schale legen – die vier Zapfen gehen durch die
+   Befestigungslöcher der Platine.
+2. Deckel auflegen, die Hülsen über die Zapfen setzen und gleichmäßig an allen vier Ecken andrücken.
+3. Gerät von oben auf den Ständer bzw. die Wandhalterung schieben, bis es auf dem Absatz aufsitzt.
+
+**Wandhalterung:** mit 2 Holzschrauben (4 mm, Senkkopf) an die Wand schrauben – die Köpfe
+liegen bündig in der Führung.
+
+## USB links oder rechts
+
+Das Gehäuse hat eine USB-Öffnung. Soll das Kabel auf der anderen Seite herauskommen, das Gerät
+um 180° gedreht auf Ständer oder Wandhalterung schieben und in den Einstellungen unter
+*Anzeige → Ausrichtung* „Gedreht 180°“ wählen.
+
+**Tipp:** Ein USB-C-Winkeladapter (90°) hält das Kabel eng am Gehäuse. Ein gerader Stecker steht
+sonst rund 4 cm zur Seite ab.
+
+Die SD-Karte bleibt durch den Ausschnitt in der Seitenwand erreichbar.
+
+## Maße
+
+Gehäuse außen ca. 143 × 85 × 24 mm. Auf dem Ständer ist die Oberkante ca. 10 cm hoch.
+
+## Eigene Anpassungen
+
+`gehaeuse-5zoll.py` erzeugt alle Dateien neu (`pip install build123d`, dann
+`python3 gehaeuse-5zoll.py <Zielordner>`). Oben im Skript stehen alle Maße als Parameter,
+z. B. `INTF` für die Klemmung der Hülsen, `TILT` für die Neigung des Ständers.
+
+Ein Gehäuse für das 7"-Display gibt es noch nicht.
