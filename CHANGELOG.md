@@ -2,7 +2,10 @@
 
 Neueste Version oben. Bis einschließlich v0.2.1 MIT-Lizenz, ab v0.2.2 PolyForm Noncommercial 1.0.0.
 
-## 1.0.1
+## 1.1.0
+- **Seite „Wechselrichter“:** Symbol in der Mitte der Startseite antippen – links Leistung, Spannung und Strom je String sowie die Temperaturen im Wechselrichter, rechts Gesamtertrag je String, Isolation und Betriebsstunden (nur GEN24)
+- **Namen für die Strings** (z. B. „Ost“ und „West“), einstellbar auf dieser Seite
+- Verlauf: Achse zeigt bei kleinen Werten 0,25 / 0,75 statt gerundet 0,2 / 0,8
 - Verlauf: Nach dem Blättern (z. B. 2026 → 2027) zeigen Tag, Woche und Monat wieder den richtigen Zeitraum statt eines Datums in der Zukunft
 
 ## 1.0.0

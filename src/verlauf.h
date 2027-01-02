@@ -902,7 +902,8 @@ static void legendItem(int& x, int y, uint16_t col, const char* name) {
 static void yAxis(int px0, int px1, int py0, int py1, float vmax, float step, const char* unit) {
   uint16_t gl = mix565(C_TILE, C_DIM, 0.22f);
   useFont(fXS);
-  int nd = fmodf(step, 1.0f) > 0.001f ? 1 : 0;
+  int nd = 0;                            // so viele Stellen, wie der Schritt braucht (0,25 -> zwei)
+  for (float f = step; nd < 3 && fabsf(f - roundf(f)) > 0.001f; f *= 10.0f) nd++;
   for (int k = 0; k * step <= vmax + step * 0.01f; k++) {
     float v = k * step;
     int y = py1 - (int)lroundf((py1 - py0) * v / vmax);

@@ -34,7 +34,7 @@
 #include "display_rgb.h"
 #include "fonts.h"
 
-#define FW_VERSION  "1.0.1"
+#define FW_VERSION  "1.1.0"
 
 // Board-Kennung: steckt in jedem Dateinamen des Releases. Die Update-Suche
 // nimmt NUR Dateien mit der eigenen Kennung, damit ein 5" nie die 7"-Firmware
@@ -192,6 +192,9 @@ static String   xHost[MAX_XINV];           // IPs (leer = Platz frei); bleiben a
 // Eigene Namen: 0 = Wechselrichter 1, 1..4 = weitere WR (leer = "Wechselrichter n")
 static const int INV_NAME_MAX = 16;            // Zeichen
 static String   invName[1 + MAX_XINV];
+// Eigene Namen der Strings am ersten Wechselrichter (je MPP-Tracker; leer = "String n")
+static const int MAX_STR = 4;
+static String   strName[MAX_STR];
 static bool xActive(int i) { return xInvOn && xHost[i].length() > 0; }
 static int xActiveCount() { int n = 0; for (int i = 0; i < MAX_XINV; i++) if (xActive(i)) n++; return n; }
 static String   wifiSsid   = WIFI_SSID;
@@ -218,7 +221,7 @@ static uint8_t  contrastLvl = CONTRAST_DEFAULT;
 static String   fwUpdatedFrom;
 // Seite "Neu in Version ...": erscheint nach einem Update einmal, bis sie angetippt wird.
 // NEWS_VERSION nur zusammen mit den Texten in NEWS[] aendern – kleine Updates ohne neue Texte zeigen nichts.
-#define NEWS_VERSION "1.0.0"
+#define NEWS_VERSION "1.1.0"
 static bool     newsPending = false;
 static bool     sdOk = false;     // SD-Karte eingebunden (Verlauf, siehe verlauf.h)
 
@@ -243,6 +246,7 @@ static void loadSettings() {
   xInvOn     = prefs.getBool("xinv", false);
   for (int i = 0; i < MAX_XINV; i++) xHost[i] = prefs.getString(("xh" + String(i)).c_str(), "");
   for (int i = 0; i <= MAX_XINV; i++) invName[i] = prefs.getString(("wn" + String(i)).c_str(), "");
+  for (int i = 0; i < MAX_STR; i++) strName[i] = prefs.getString(("sn" + String(i)).c_str(), "");
   String oldHost2 = prefs.isKey("host2") ? prefs.getString("host2", "") : String();
   wifiSsid  = prefs.getString("ssid", wifiSsid);
   wifiPass   = prefs.getString("wpass", wifiPass);
@@ -373,6 +377,15 @@ struct BattInfo {
   float  phP[3] = { NAN, NAN, NAN };   // W
   float  phA[3] = { NAN, NAN, NAN };   // A
   float  phV[3] = { NAN, NAN, NAN };   // V
+  // Seite "Wechselrichter": Strings (je MPP-Tracker), Temperaturen, Isolation, Betriebszeit
+  float  strV[MAX_STR] = { NAN, NAN, NAN, NAN };    // V
+  float  strA[MAX_STR] = { NAN, NAN, NAN, NAN };    // A
+  float  strW[MAX_STR] = { NAN, NAN, NAN, NAN };    // W
+  double strWh[MAX_STR] = { NAN, NAN, NAN, NAN };   // Gesamtertrag (DC) in Wh
+  float  tAc = NAN, tDc = NAN, tBat = NAN;          // Module AC / DC / Batterie in °C
+  float  tIn = NAN;                                 // Innenraum in °C
+  float  isoOhm = NAN;                              // Isolationswiderstand
+  float  upH = NAN;                                 // Betriebsstunden
 };
 
 // Weitere Fronius-Wechselrichter (eigene IP, z. B. zweiter GEN24 ohne Batterie oder Symo
@@ -715,7 +728,9 @@ static void dayUpdate() {
 // ---------------------------------------------------------------
 // Bildschirme und Bedienung
 // ---------------------------------------------------------------
-enum Screen { SCR_FLOW, SCR_DETAIL, SCR_SETTINGS, SCR_INFO, SCR_HIST, SCR_NEWS };
+enum Screen { SCR_FLOW, SCR_DETAIL, SCR_SETTINGS, SCR_INFO, SCR_HIST, SCR_NEWS,
+              SCR_INV,       // Seite "Wechselrichter" (Tipp auf das Symbol in der Mitte)
+              SCR_STRN };    // Namen der Strings (Tastatur)
 static Screen   screen = SCR_FLOW;
 enum Node { N_PV = 0, N_LOAD = 1, N_GRID = 2, N_BATT = 3 };
 static int      detailSel = N_PV;
@@ -1032,7 +1047,9 @@ static bool readBattInfo(const String& host, BattInfo& n) {
   }
   // Schluessel ohne Anfuehrungszeichen: einige stehen im Typenschild als \"...\" (escaped)
   enum { K_SOH, K_MINSOC, K_MAXSOC, K_CAP, K_PV1, K_PV2, K_PV3, K_PV4, K_BIN, K_BOUT,
-         K_P1, K_P2, K_P3, K_A1, K_A2, K_A3, K_V1, K_V2, K_V3, K_BKPSET, NK };
+         K_P1, K_P2, K_P3, K_A1, K_A2, K_A3, K_V1, K_V2, K_V3, K_BKPSET,
+         K_SV1, K_SV2, K_SV3, K_SV4, K_SA1, K_SA2, K_SA3, K_SA4, K_SW1, K_SW2, K_SW3, K_SW4,
+         K_TAC, K_TDC, K_TBAT, K_TIN, K_ISO, K_UP, NK };
   // Je nach Firmware heissen die Zaehler mit oder ohne Typ-Endung (_U64),
   // z. B. PV_ENERGYACTIVE_ACTIVE_SUM_01 oder PV_ENERGYACTIVE_ACTIVE_SUM_01_U64.
   struct Key { const char* s; uint8_t slot; };
@@ -1055,7 +1072,27 @@ static bool readBattInfo(const String& host, BattInfo& n) {
     { "ACBRIDGE_VOLTAGE_MEAN_01\"", K_V1 }, { "ACBRIDGE_VOLTAGE_MEAN_01_F32\"", K_V1 },
     { "ACBRIDGE_VOLTAGE_MEAN_02\"", K_V2 }, { "ACBRIDGE_VOLTAGE_MEAN_02_F32\"", K_V2 },
     { "ACBRIDGE_VOLTAGE_MEAN_03\"", K_V3 }, { "ACBRIDGE_VOLTAGE_MEAN_03_F32\"", K_V3 },
-    { "LEGACY_MODE_BACKUP_OPERATION_SYNC_DM_SYSTEMS_U16\"", K_BKPSET } };
+    { "LEGACY_MODE_BACKUP_OPERATION_SYNC_DM_SYSTEMS_U16\"", K_BKPSET },
+    { "PV_VOLTAGE_MEAN_01\"", K_SV1 }, { "PV_VOLTAGE_MEAN_01_F32\"", K_SV1 },
+    { "PV_VOLTAGE_MEAN_02\"", K_SV2 }, { "PV_VOLTAGE_MEAN_02_F32\"", K_SV2 },
+    { "PV_VOLTAGE_MEAN_03\"", K_SV3 }, { "PV_VOLTAGE_MEAN_03_F32\"", K_SV3 },
+    { "PV_VOLTAGE_MEAN_04\"", K_SV4 }, { "PV_VOLTAGE_MEAN_04_F32\"", K_SV4 },
+    { "PV_CURRENT_MEAN_01\"", K_SA1 }, { "PV_CURRENT_MEAN_01_F32\"", K_SA1 },
+    { "PV_CURRENT_MEAN_02\"", K_SA2 }, { "PV_CURRENT_MEAN_02_F32\"", K_SA2 },
+    { "PV_CURRENT_MEAN_03\"", K_SA3 }, { "PV_CURRENT_MEAN_03_F32\"", K_SA3 },
+    { "PV_CURRENT_MEAN_04\"", K_SA4 }, { "PV_CURRENT_MEAN_04_F32\"", K_SA4 },
+    { "PV_POWERACTIVE_MEAN_01\"", K_SW1 }, { "PV_POWERACTIVE_MEAN_01_F32\"", K_SW1 },
+    { "PV_POWERACTIVE_MEAN_02\"", K_SW2 }, { "PV_POWERACTIVE_MEAN_02_F32\"", K_SW2 },
+    { "PV_POWERACTIVE_MEAN_03\"", K_SW3 }, { "PV_POWERACTIVE_MEAN_03_F32\"", K_SW3 },
+    { "PV_POWERACTIVE_MEAN_04\"", K_SW4 }, { "PV_POWERACTIVE_MEAN_04_F32\"", K_SW4 },
+    // Zuordnung der Module laut Foren (Fronius dokumentiert sie nicht): 01 = AC, 03 = DC, 04 = Batterie
+    { "MODULE_TEMPERATURE_MEAN_01\"", K_TAC }, { "MODULE_TEMPERATURE_MEAN_01_F32\"", K_TAC },
+    { "MODULE_TEMPERATURE_MEAN_03\"", K_TDC }, { "MODULE_TEMPERATURE_MEAN_03_F32\"", K_TDC },
+    { "MODULE_TEMPERATURE_MEAN_04\"", K_TBAT }, { "MODULE_TEMPERATURE_MEAN_04_F32\"", K_TBAT },
+    // Achtung: DEVICE_TEMPERATURE_AMBIENTEMEAN (mit E, ohne _01) meldet auch der BYD-Speicher – nicht verwenden
+    { "DEVICE_TEMPERATURE_AMBIENTMEAN_01\"", K_TIN }, { "DEVICE_TEMPERATURE_AMBIENTMEAN_01_F32\"", K_TIN },
+    { "ISO_RESISTANCE_MEAN\"", K_ISO }, { "ISO_RESISTANCE_MEAN_F32\"", K_ISO },
+    { "DEVICE_TIME_UPTIME_SUM\"", K_UP }, { "DEVICE_TIME_UPTIME_SUM_F32\"", K_UP } };
   static const int NKEYS = sizeof(KEYS) / sizeof(KEYS[0]);
   static size_t keyLen[NKEYS] = { 0 };
   if (!keyLen[0]) for (int k = 0; k < NKEYS; k++) keyLen[k] = strlen(KEYS[k].s);
@@ -1118,6 +1155,18 @@ static bool readBattInfo(const String& host, BattInfo& n) {
     n.phA[i] = val[K_A1 + i];
     n.phV[i] = val[K_V1 + i];
   }
+  for (int i = 0; i < MAX_STR; i++) {
+    n.strV[i]  = val[K_SV1 + i];
+    n.strA[i]  = val[K_SA1 + i];
+    n.strW[i]  = val[K_SW1 + i];
+    n.strWh[i] = isnan(val[K_PV1 + i]) ? NAN : val[K_PV1 + i] / 3600.0;
+  }
+  n.tAc    = val[K_TAC];
+  n.tDc    = val[K_TDC];
+  n.tBat   = val[K_TBAT];
+  n.tIn    = val[K_TIN];
+  n.isoOhm = val[K_ISO];
+  n.upH    = isnan(val[K_UP]) ? NAN : val[K_UP] / 3600.0;
   Serial.printf("Speicher-Typenschild: %.0f Wh, SOC min %.0f / max %.0f %%, SOH %.0f %%\n", n.capWh, n.minSoc,
                 n.maxSoc, n.soh);
   rdDiag.ms = millis() - tStart;
@@ -2552,9 +2601,11 @@ static void drawDetail() {
 //         3 WLAN, 4 WLAN-Passwort, 5 feste IP, 6 Subnetz, 7 Gateway, 8 DNS,
 //         9..12 IP weitere Wechselrichter (Seite "Weitere Wechselrichter"),
 //         13..17 Namen der Wechselrichter 1..5 (Seite "Name", Tastatur)
+//         18..21 Namen der Strings (Seite "Wechselrichter" > "Namen"), eigenes Speichern
 static const int XF0 = 9;               // erstes Feld der weiteren WR
 static const int NAMEF0 = XF0 + MAX_XINV;   // erstes Namensfeld (Wechselrichter 1)
-static const int NF = NAMEF0 + 1 + MAX_XINV;
+static const int STRF0 = NAMEF0 + 1 + MAX_XINV;   // erstes Feld der String-Namen
+static const int NF = STRF0 + MAX_STR;
 static String   edVal[NF];
 static int      edField = 0;
 static int      edTab = 0;
@@ -2586,7 +2637,8 @@ static const char* const FIELD_LABEL[NF] = { "IP Wechselrichter", "PV-Leistung k
                                              "WLAN-Passwort", "IP-Adresse", "Subnetz", "Gateway", "DNS",
                                              "Wechselrichter 2", "Wechselrichter 3", "Wechselrichter 4",
                                              "Wechselrichter 5", "Name WR 1", "Name WR 2", "Name WR 3",
-                                             "Name WR 4", "Name WR 5" };
+                                             "Name WR 4", "Name WR 5", "Name String 1",
+                                             "Name String 2", "Name String 3", "Name String 4" };
 // Reiter Fronius: Felder in dieser Reihenfolge (-1 = Zeile "Weitere WR" mit Haken und Knopf)
 static const int FRO_FIELDS[4] = { 0, -1, 1, 2 };
 static const int NTAB = 5;
@@ -3788,14 +3840,170 @@ static void settingsTap(int x, int y) {
 }
 
 // ---------------------------------------------------------------
+// Seite "Wechselrichter" (Tipp auf das Symbol in der Mitte der Startseite): was man
+// sich zweimal im Jahr ansieht. Links aktuelle Werte, rechts Gesamtwerte und Isolation.
+// Alles aus /components/readable (nur GEN24, jede Minute) – keine eigene Abfrage.
+// ---------------------------------------------------------------
+static const Rect R_STRN = { R_BACK.x - 8 - 150, 5, 150, HEAD - 8 };   // Knopf "Namen"
+
+// Belegt? Nachts fehlen evtl. die aktuellen Werte, dann zaehlt der Gesamtertrag (> 1 kWh).
+static bool strUsed(int i) {
+  return !isnan(battInfo.strV[i]) || !isnan(battInfo.strW[i]) || battInfo.strWh[i] > 1000.0;
+}
+static int strCount() { int n = 0; for (int i = 0; i < MAX_STR; i++) if (strUsed(i)) n++; return n; }
+static String strLabel(int i) { return strName[i].length() ? strName[i] : "String " + String(i + 1); }
+
+// Ganze Zahl mit Tausenderpunkt: 10317 -> "10.317"
+static String tausend(double v) {
+  if (isnan(v)) return "--";
+  String s = String((long)lround(v));
+  for (int i = (int)s.length() - 3; i > 0; i -= 3) s = s.substring(0, i) + "." + s.substring(i);
+  return s;
+}
+
+static void drawInv() {
+  pageHeader("Wechselrichter", C_TEXT);
+  const BattInfo& b = battInfo;
+  int n = strCount();
+  if (n && millis() >= toastUntil) button(R_STRN, "Namen", false, C_BTN, C_TEXT, true);
+  if (invName[0].length() && millis() >= toastUntil) {
+    useFont(fT);
+    int x = M + 6 + canvas.textWidth("Wechselrichter") + 16;
+    fitFont(invName[0], R_STRN.x - 12 - x, &fS, &fXS);
+    text(invName[0], x, HEAD / 2 + 2, C_DIM, ML_DATUM);
+  }
+
+  boxTitle(R_DL, "Jetzt", C_SUN);
+  boxTitle(R_DR, "Gesamt", C_ACC_BLUE);
+  bool temps = !isnan(b.tAc) || !isnan(b.tDc) || !isnan(b.tBat) || !isnan(b.tIn);
+  if (!n && !temps && isnan(b.isoOhm) && isnan(b.upH)) {
+    boxNote(R_DL, R_DL.y + 104, rdDiag.code == 0     ? "Werte noch nicht gelesen – bitte kurz warten."
+                                : rdDiag.code == 404 ? "Diese Werte liefert nur der GEN24."
+                                                     : "Der Wechselrichter liefert diese Werte gerade nicht.");
+    return;
+  }
+
+  // links: je String Leistung, darunter Spannung und Strom; dann die Temperaturen
+  bool eng = n > 2;
+  int y = R_DL.y + 76;
+  detailStep = 48;
+  if (eng) detailStep = 34;
+  for (int i = 0; i < MAX_STR; i++) {
+    if (!strUsed(i)) continue;
+    detailPower(R_DL, y, strLabel(i), b.strW[i], C_SUN);
+    useFont(eng ? fXS : fS);
+    text(fmt(b.strV[i], 0) + " V  ·  " + fmt(b.strA[i], 1) + " A", R_DL.x + 18, y + (eng ? 20 : 27), C_DIM, ML_DATUM);
+    y += eng ? 46 : 66;
+  }
+  if (n && temps) canvas.drawFastHLine(R_DL.x + 18, y - (eng ? 16 : 20), R_DL.w - 36, C_BTN);
+  if (n) y += eng ? 4 : 8;
+  if (!isnan(b.tAc))  y = detailRow(R_DL, y, "AC-Modul", fmt(b.tAc, 0), "°C");
+  if (!isnan(b.tDc))  y = detailRow(R_DL, y, "DC-Modul", fmt(b.tDc, 0), "°C");
+  if (!isnan(b.tBat)) y = detailRow(R_DL, y, "Batterie-Modul", fmt(b.tBat, 0), "°C");
+  if (!isnan(b.tIn))  y = detailRow(R_DL, y, "Innenraum", fmt(b.tIn, 0), "°C");
+
+  // rechts: Gesamtertrag je String (Gleichstromseite), Isolation, Betriebsstunden
+  y = R_DR.y + 76;
+  detailCompact(n + (n > 1 ? 1 : 0) + 2, y, R_DR.y + R_DR.h - 84);
+  double sum = 0;
+  for (int i = 0; i < MAX_STR; i++) {
+    if (!strUsed(i)) continue;
+    y = detailRow(R_DR, y, strLabel(i), tausend(b.strWh[i] / 1000.0), "kWh", C_SUN);
+    if (!isnan(b.strWh[i])) sum += b.strWh[i];
+  }
+  if (n > 1) y = detailRow(R_DR, y, "Zusammen", tausend(sum / 1000.0), "kWh", C_TEXT);
+  if (n) canvas.drawFastHLine(R_DR.x + 18, y - detailStep / 2, R_DR.w - 36, C_BTN);
+  if (b.isoOhm > 0) {
+    bool mega = b.isoOhm >= 1e6f;
+    y = detailRow(R_DR, y, "Isolation", fmt(b.isoOhm / (mega ? 1e6f : 1e3f), mega ? 1 : 0), mega ? "MΩ" : "kΩ");
+  }
+  if (!isnan(b.upH)) y = detailRow(R_DR, y, "Betriebsstunden", tausend(b.upH), "h");
+  detailStep = 52;
+  boxNote(R_DR, R_DR.y + R_DR.h - 28,
+          rdDiag.code == 200 && !rdDiag.cut ? "Ertrag: Gleichstromseite. Werte werden jede Minute gelesen."
+                                            : "Letzte Abfrage ohne Antwort – Werte evtl. veraltet.");
+}
+
+// Namen der Strings: bis zu vier Felder (2 x 2) ueber der Tastatur
+static Rect strField(int i) { return { M + (i % 2) * 395 + 88, FY0 + (i / 2) * (FH + FG), 385 - 88, FH }; }
+
+static void openStrNames() {
+  edField = -1;
+  for (int i = 0; i < MAX_STR; i++) {
+    edVal[STRF0 + i] = strName[i];
+    if (edField < 0 && strUsed(i)) edField = STRF0 + i;
+  }
+  if (edField < 0) { edField = 0; return; }
+  kbLayer = KB_UPPER;
+  screen = SCR_STRN;
+}
+
+static void drawStrNames() {
+  useFont(fT);
+  text("Namen der Strings", M + 6, HEAD / 2, C_TEXT, ML_DATUM);
+  button(R_CANCEL, "Abbrechen", false, C_BTN, C_TEXT, true);
+  button(R_SAVE, "Fertig", false, C_BTN, C_ACC_GRN, true);
+  for (int i = 0; i < MAX_STR; i++) {
+    if (!strUsed(i)) continue;
+    Rect r = strField(i);
+    bool act = edField == STRF0 + i;
+    useFont(fS);
+    text("String " + String(i + 1), r.x - 84, r.y + r.h / 2, act ? C_ACC_GRN : C_DIM, ML_DATUM);
+    drawField(r, STRF0 + i, act);
+  }
+  int a = edField - STRF0;
+  if (a < 0 || a >= MAX_STR) return;
+  // aktuelle Leistung dazu: hilft beim Zuordnen (morgens liefert der Ost-String mehr)
+  String t = "String " + String(a + 1) + " jetzt: " + powerText(battInfo.strW[a]) + "   –   höchstens " +
+             String(INV_NAME_MAX) + " Zeichen (" + String(charCount(edVal[edField])) + "), leer = \"String " +
+             String(a + 1) + "\"";
+  fitFont(t, 800 - 2 * M - 12, &fS, &fXS);
+  text(t, M + 6, FY0 + 2 * (FH + FG) + FH / 2, C_DIM, ML_DATUM);
+  drawKeyboard();
+}
+
+static void strNamesTap(int x, int y) {
+  needRedraw = true;
+  if (hit(R_CANCEL, x, y)) { kbLayer = KB_LOWER; screen = SCR_INV; return; }
+  if (hit(R_SAVE, x, y)) {
+    prefs.begin(NVS_NS, false);
+    for (int i = 0; i < MAX_STR; i++) {
+      edVal[STRF0 + i].trim();
+      strName[i] = edVal[STRF0 + i];
+      prefs.putString(("sn" + String(i)).c_str(), strName[i]);
+    }
+    prefs.end();
+    kbLayer = KB_LOWER;
+    screen = SCR_INV;
+    return;
+  }
+  for (int i = 0; i < MAX_STR; i++)
+    if (strUsed(i) && hit(strField(i), x, y)) {
+      edField = STRF0 + i;
+      kbLayer = edVal[edField].length() ? KB_LOWER : KB_UPPER;
+      return;
+    }
+  for (int r = 0; r < 5; r++) {
+    for (int i = 0;; i++) {
+      Rect k;
+      String t;
+      if (!kbKey(r, i, k, t)) break;
+      if (!hit(k, x, y)) continue;
+      bool ctrl = t == "#SHIFT" || t == "#SYM" || t == "#ABC" || t == "#BS";
+      if (ctrl || charCount(edVal[edField]) < INV_NAME_MAX) keyInput(t);
+      return;
+    }
+  }
+}
+
+// ---------------------------------------------------------------
 // Seite "Neu in Version ..." (nach einem Update, spaeter ueber die Info-Seite)
 // ---------------------------------------------------------------
 struct NewsItem { const char* title; const char* line; };
 static const NewsItem NEWS[] = {
-  { "Große Zahlen",  "Auge oben antippen: vier große Kacheln, auch von weitem gut lesbar" },
-  { "Ersatzstrom",   "Reserve und Warnlimit eintragen: Zahnrad > Anzeige > Ersatzstrom" },
-  { "Verlauf",       "Die Tagesansicht zeigt den niedrigsten und höchsten Ladestand" },
-  { "SD-Karte",      "Karte am Display formatieren: Zahnrad > System > Verlauf" },
+  { "Seite Wechselrichter", "Symbol in der Mitte antippen: Strings, Temperaturen, Isolation" },
+  { "Namen für die Strings", "Dort oben auf \"Namen\" tippen, zum Beispiel Ost und West" },
+  { "Verlauf",              "Nach dem Jahreswechsel stimmt beim Blättern das Datum wieder" },
 };
 static const Rect R_NEWS   = { M, HEAD + 10, 780, 340 };
 static const Rect R_NEWSOK = { 250, 410, 300, 60 };
@@ -3808,7 +4016,7 @@ static void drawNews() {
   const int step = R_NEWS.h / n;
   for (int i = 0; i < n; i++) {
     int y = R_NEWS.y + i * step + step / 2;
-    if (i == 0) drawEyeIcon(R_NEWS.x + 42, y, C_SUN);
+    if (i == 0) iconInverter(R_NEWS.x + 42, y, C_SUN);
     else canvas.fillSmoothCircle(R_NEWS.x + 42, y, 7, C_ACC_GRN);
     useFont(fT);
     text(NEWS[i].title, R_NEWS.x + 84, y - 17, C_TEXT, ML_DATUM);
@@ -3855,6 +4063,10 @@ static void draw() {
     drawHist();
   } else if (screen == SCR_NEWS) {
     drawNews();
+  } else if (screen == SCR_INV) {
+    drawInv();
+  } else if (screen == SCR_STRN) {
+    drawStrNames();
   } else {
     drawSettings();
   }
@@ -3953,6 +4165,12 @@ static void onTap(int x, int y) {
     case SCR_SETTINGS: settingsTap(x, y); return;
     case SCR_HIST:     histTap(x, y); return;
     case SCR_NEWS:     newsClose(); return;
+    case SCR_STRN:     strNamesTap(x, y); return;
+    case SCR_INV:                 // Knopf "Namen", sonst zurueck zum Energiefluss
+      if (strCount() && hit(R_STRN, x, y)) openStrNames();
+      else screen = SCR_FLOW;
+      needRedraw = true;
+      return;
     case SCR_DETAIL:              // Tipp irgendwohin: zurueck zum Energiefluss
     case SCR_INFO:
       screen = (screen == SCR_INFO && updateVersion.length() == 0 && hit(R_DL, x, y)) ? SCR_NEWS : SCR_FLOW;
@@ -3976,6 +4194,8 @@ static void onTap(int x, int y) {
   if (n >= 0) {
     detailSel = n;
     screen = SCR_DETAIL;
+  } else if (!bigView && (x - CX) * (x - CX) + (y - CY) * (y - CY) <= (R_CENTER + 12) * (R_CENTER + 12)) {
+    screen = SCR_INV;                  // Wechselrichter-Symbol in der Mitte
   } else if (!bigView && hit(R_TODAY, x, y)) {
     detailSel = N_LOAD;
     screen = SCR_DETAIL;
